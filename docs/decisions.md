@@ -823,3 +823,5 @@ Keep intermediate deployments closed to production room traffic. The Worker repo
 
 ### 2026-12-11 · Keep room results through close
 Store only a public score or outcome for each participant in D1. Use an idempotent delivery queue in the room so a failed D1 write cannot erase a round or strand an open directory entry. Keep history separate from solo action replay and chip accounting.
+### 2026-12-11 · Let Flip 7 shrink after rotation
+Use a zero grid minimum and cap the measured hand by the current viewport. The previous width can otherwise hold the grid open after a phone narrows. Keep a positive minimum size when watcher rows consume the available height.
