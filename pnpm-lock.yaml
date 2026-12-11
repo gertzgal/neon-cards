@@ -50,6 +50,9 @@ importers:
       '@neon-cards/game-flip7':
         specifier: workspace:*
         version: link:../../packages/games/flip7
+      '@neon-cards/room':
+        specifier: workspace:*
+        version: link:../../packages/room
       '@neon-cards/ui':
         specifier: workspace:*
         version: link:../../packages/ui

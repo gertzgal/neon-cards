@@ -823,3 +823,6 @@ Keep intermediate deployments closed to production room traffic. The Worker repo
 
 ### 2026-12-11 · Keep room results through close
 Store only a public score or outcome for each participant in D1. Use an idempotent delivery queue in the room so a failed D1 write cannot erase a round or strand an open directory entry. Keep history separate from solo action replay and chip accounting.
+
+### 2026-12-11 · Keep room commands and deadlines tied to their match
+A new match rotates chairs before a separate Deal. A covered chair returns to its owner for the rematch. Commands acknowledge the current private view so retries cannot rewind the UI. Keep only compact, per-match receipts in SQLite. Spectators count once, and guest Leave releases both a chair and any hold. Expose the actual actor and due time, keep the guide manual in rooms, and show immediate snapshots for timed actions. Use migration 0005 for the rolling join limit and return explicit browser handshake errors.

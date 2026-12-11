@@ -1,3 +1,4 @@
+import { owns } from './live'
 import type { LiveChair } from './seats'
 
 export interface Hold {
@@ -25,7 +26,7 @@ export function applyHolds(chairs: readonly LiveChair[], holds: readonly Hold[])
   let next = chairs.map((chair) => ({ ...chair }))
   const seated: string[] = []
   for (const hold of holds) {
-    const taken = next.some((chair) => chair.kind === 'human' && chair.playerId === hold.playerId)
+    const taken = next.some((chair) => owns(chair, hold.playerId))
     const chair = next.find((item) => item.seatId === hold.seatId)
     if (taken || chair?.kind !== 'cpu' || chair.away !== null) continue
     next = next.map((item) =>

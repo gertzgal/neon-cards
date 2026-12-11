@@ -12,6 +12,7 @@
     "@neon-cards/game-blackjack": "workspace:*",
     "@neon-cards/game-exploding-kittens": "workspace:*",
     "@neon-cards/game-flip7": "workspace:*",
+    "@neon-cards/room": "workspace:*",
     "@neon-cards/ui": "workspace:*",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"

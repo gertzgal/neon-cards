@@ -3,12 +3,10 @@ export { CODE_ALPHABET, mintCode, parseCode } from './code'
 export { noteFailedJoin } from './joins'
 export {
   displaySeats,
-  frameAtSeq,
+  owns,
   isLive,
   leaveLive,
   liveFrame,
-  remember,
-  rememberedFrame,
   watchLive,
   type EngineMatch,
   type LiveRoom,

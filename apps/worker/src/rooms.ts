@@ -1,8 +1,8 @@
-import { mintCode, noteFailedJoin, parseCode, randomNickname } from '@neon-cards/room'
+import { mintCode, parseCode, randomNickname } from '@neon-cards/room'
 import { eq } from 'drizzle-orm'
 import { schema, type Db } from './db'
 
-const failures = new Map<string, number[]>()
+
 
 function byte(): number {
   const buf = new Uint8Array(1)
@@ -36,10 +36,13 @@ export async function mintUnique(db: Db): Promise<string> {
 }
 
 /** False when this player is over the failed-join limit. */
-export function allowFailedJoin(playerId: string, now = Date.now()): boolean {
-  const next = noteFailedJoin(failures.get(playerId) ?? [], now)
-  failures.set(playerId, next.stamps)
-  return !next.limited
+export async function allowFailedJoin(db: D1Database, playerId: string, now = Date.now()) {
+  const [, insert] = await db.batch([
+    db.prepare('DELETE FROM failed_joins WHERE failed_at <= ?').bind(now - 60_000),
+    db.prepare('INSERT INTO failed_joins SELECT ?, ? WHERE (SELECT COUNT(*) FROM failed_joins WHERE player_id = ?) < 10')
+      .bind(playerId, now, playerId),
+  ])
+  return insert?.meta.changes === 1
 }
 
 export { parseCode }

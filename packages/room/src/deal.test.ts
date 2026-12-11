@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { displaySeats, frameAtSeq, liveFrame, remember, rememberedFrame, type LiveRoom } from './live'
-import { createLobby, lobbyFrame, seatPlayer } from './lobby'
+import { displaySeats, liveFrame, type LiveRoom } from './live'
+import { createLobby, seatPlayer } from './lobby'
 import { stripRig } from './rig'
 import { liveChairs, roomSeats } from './seats'
 
@@ -22,17 +22,7 @@ describe('rig', () => {
   })
 })
 
-describe('retry frames', () => {
-  it('bumps the generation and returns the stored frame for that command and seq', () => {
-    const lobby = createLobby({ code: 'ABCD', gameId: 'flip7', hostId: 'host', nickname: 'Neon Ace', seats: 4 })
-    const frame = lobbyFrame(lobby, 'host')
-    const next = remember(lobby, 'd1', 'host', frame, 0)
-    expect(next.generation).toBe(1)
-    expect(rememberedFrame(next.remembered, 'd1', 'host')).toEqual(frame)
-    expect(frameAtSeq(next.seqFrames, 0, 'host')).toEqual(frame)
-    expect(rememberedFrame(next.remembered, 'd1', 'guest')).toBeNull()
-  })
-
+describe('private frames', () => {
   it('omits difficulty on a covered seat and does not copy the match into the frame', () => {
     const room = {
       kind: 'live',
@@ -51,8 +41,6 @@ describe('retry frames', () => {
       deadlines: { turn: null, quick: null, hostGrace: null },
       match: { gameId: 'flip7', version: 2, seed: 'seed', config: {}, seats: [], state: { draw: ['SECRET'] }, rng: 'rng', seq: 3 },
       generation: 1,
-      remembered: [],
-      seqFrames: [],
       phase: 'playing',
       events: [],
     } satisfies LiveRoom

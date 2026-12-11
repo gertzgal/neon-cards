@@ -26,6 +26,8 @@ interface Created {
 }
 
 interface RoomFrame {
+  matchId?: string
+  commandId?: string
   type: string
   host?: boolean
   you?: string | null
@@ -40,6 +42,8 @@ interface RoomFrame {
   view?: { me?: string; pending?: { kind?: string; seat?: string } | null; stage?: string }
 }
 
+const matches = new WeakMap<WebSocket, string>()
+
 function nextFrame(ws: WebSocket): Promise<RoomFrame> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('timed out waiting for a room frame')), 3000)
@@ -47,7 +51,9 @@ function nextFrame(ws: WebSocket): Promise<RoomFrame> {
       'message',
       (event) => {
         clearTimeout(timer)
-        resolve(JSON.parse(String(event.data)) as RoomFrame)
+        const frame = JSON.parse(String(event.data)) as RoomFrame
+        if (frame.matchId) matches.set(ws, frame.matchId)
+        resolve(frame)
       },
       { once: true },
     )
@@ -70,10 +76,10 @@ async function dealtHost(): Promise<{ cookie: string; code: string; socket: WebS
   const socket = await connect(`nc_player=${host.playerId()}`, body.code)
   await nextFrame(socket)
   const set = nextFrame(socket)
-  socket.send(JSON.stringify({ type: 'settings', commandId: 'set1', config: { rig: 'bust', difficulty: 'easy' } }))
+  socket.send(JSON.stringify({ matchId: matches.get(socket), type: 'settings', commandId: 'set1', config: { rig: 'bust', difficulty: 'easy' } }))
   await set
   const dealt = nextFrame(socket)
-  socket.send(JSON.stringify({ type: 'deal', commandId: 'd1' }))
+  socket.send(JSON.stringify({ matchId: matches.get(socket), type: 'deal', commandId: 'd1' }))
   const frame = await dealt
   return { cookie: `nc_player=${host.playerId()}`, code: body.code, socket, seq: frame.seq ?? 0 }
 }
@@ -121,13 +127,13 @@ describe('room lobby', () => {
 
     const hostSet = nextFrame(hostSocket)
     const guestSet = nextFrame(guestSocket)
-    hostSocket.send(JSON.stringify({ type: 'settings', commandId: 'set1', config: { rig: 'bust', difficulty: 'easy' } }))
+    hostSocket.send(JSON.stringify({ matchId: matches.get(hostSocket), type: 'settings', commandId: 'set1', config: { rig: 'bust', difficulty: 'easy' } }))
     expect(await hostSet).toMatchObject({ type: 'lobby', canOpen: true })
     expect(await guestSet).toMatchObject({ type: 'lobby', host: false })
 
     const hostDeal = nextFrame(hostSocket)
     const guestDeal = nextFrame(guestSocket)
-    hostSocket.send(JSON.stringify({ type: 'deal', commandId: 'd1' }))
+    hostSocket.send(JSON.stringify({ matchId: matches.get(hostSocket), type: 'deal', commandId: 'd1' }))
     const hostLive = await hostDeal
     const guestLive = await guestDeal
     expect(hostLive).toMatchObject({ type: 'live', you: 's0', canAct: true, canOpen: false, snap: false, host: true })
@@ -142,20 +148,20 @@ describe('room lobby', () => {
     expect(guestLive.seq).toBe(dealtSeq)
 
     const replay = nextFrame(hostSocket)
-    hostSocket.send(JSON.stringify({ type: 'deal', commandId: 'd1' }))
+    hostSocket.send(JSON.stringify({ matchId: matches.get(hostSocket), type: 'deal', commandId: 'd1' }))
     expect((await replay).seq).toBe(dealtSeq)
 
     const guestDealRejected = nextFrame(guestSocket)
-    guestSocket.send(JSON.stringify({ type: 'deal', commandId: 'guest-deal' }))
+    guestSocket.send(JSON.stringify({ matchId: matches.get(guestSocket), type: 'deal', commandId: 'guest-deal' }))
     expect(await guestDealRejected).toMatchObject({ type: 'rejected', reason: 'not-host' })
 
     const early = nextFrame(guestSocket)
-    guestSocket.send(JSON.stringify({ type: 'act', commandId: 'early', seq: dealtSeq, action: { type: 'hit' } }))
+    guestSocket.send(JSON.stringify({ matchId: matches.get(guestSocket), type: 'act', commandId: 'early', seq: dealtSeq, action: { type: 'hit' } }))
     expect(await early).toMatchObject({ type: 'rejected', reason: 'not-your-turn' })
 
     const hostAct = nextFrame(hostSocket)
     const guestAct = nextFrame(guestSocket)
-    hostSocket.send(JSON.stringify({ type: 'act', commandId: 'a1', seq: dealtSeq, action: { type: 'hit' } }))
+    hostSocket.send(JSON.stringify({ matchId: matches.get(hostSocket), type: 'act', commandId: 'a1', seq: dealtSeq, action: { type: 'hit' } }))
     const acted = await hostAct
     const guestSaw = await guestAct
     expect(acted.seq).toBeGreaterThan(dealtSeq)
@@ -163,18 +169,22 @@ describe('room lobby', () => {
     expect(guestSaw.view).toMatchObject({ me: 's1' })
 
     const actReplay = nextFrame(hostSocket)
-    hostSocket.send(JSON.stringify({ type: 'act', commandId: 'a1', seq: dealtSeq, action: { type: 'hit' } }))
+    hostSocket.send(JSON.stringify({ matchId: matches.get(hostSocket), type: 'act', commandId: 'a1', seq: dealtSeq, action: { type: 'hit' } }))
     expect((await actReplay).seq).toBe(acted.seq)
 
     const ahead = nextFrame(guestSocket)
-    guestSocket.send(JSON.stringify({ type: 'act', commandId: 'a2', seq: (acted.seq ?? 0) + 5, action: { type: 'stay' } }))
+    guestSocket.send(JSON.stringify({ matchId: matches.get(guestSocket), type: 'act', commandId: 'a2', seq: (acted.seq ?? 0) + 5, action: { type: 'stay' } }))
     expect(await ahead).toMatchObject({ type: 'rejected', reason: 'seq' })
 
     const hostSawStay = nextFrame(hostSocket)
     const guestStay = nextFrame(guestSocket)
-    guestSocket.send(JSON.stringify({ type: 'act', commandId: 'a2', seq: acted.seq, action: { type: 'stay' } }))
+    guestSocket.send(JSON.stringify({ matchId: matches.get(guestSocket), type: 'act', commandId: 'a2', seq: acted.seq, action: { type: 'stay' } }))
     expect((await guestStay).type).toBe('live')
     expect((await hostSawStay).seq).toBe((await guestStay).seq)
+
+    const fresh = nextFrame(hostSocket)
+    hostSocket.send(JSON.stringify({ matchId: matches.get(hostSocket), type: 'act', commandId: 'retry', seq: dealtSeq, action: { type: 'hit' } }))
+    expect(await fresh).toMatchObject({ seq: (await guestStay).seq, commandId: 'retry', snap: true, view: { me: 's0' } })
 
     const hostSawDrop = nextFrame(hostSocket)
     guestSocket.close()
@@ -187,7 +197,7 @@ describe('room lobby', () => {
     expect((await hostSawJoin).type).toBe('live')
 
     const closed = nextFrame(hostSocket)
-    hostSocket.send(JSON.stringify({ type: 'leave', commandId: 'leave-host' }))
+    hostSocket.send(JSON.stringify({ matchId: matches.get(hostSocket), type: 'leave', commandId: 'leave-host' }))
     expect(await closed).toMatchObject({ type: 'closed' })
     const again = await testApp.fetch(
       new Request(`http://neon.test/api/rooms/${body.code}`, {
@@ -251,7 +261,7 @@ describe('room lobby', () => {
 
     const hostSawSit = nextFrame(dealt.socket)
     const watcherSawSit = nextFrame(watcherSocket)
-    watcherSocket.send(JSON.stringify({ type: 'sit', commandId: 'sit-1', seatId: 's1' }))
+    watcherSocket.send(JSON.stringify({ matchId: matches.get(watcherSocket), type: 'sit', commandId: 'sit-1', seatId: 's1' }))
     expect(await watcherSawSit).toMatchObject({ you: null, eyes: 1 })
     await hostSawSit
     const held = await runInDurableObject(stubFor(dealt.code), (_instance: unknown, state) => {
@@ -269,7 +279,7 @@ describe('room lobby', () => {
     })
     const hostNext = nextFrame(dealt.socket)
     const watcherNext = nextFrame(watcherSocket)
-    dealt.socket.send(JSON.stringify({ type: 'rematch', commandId: 'again' }))
+    dealt.socket.send(JSON.stringify({ matchId: matches.get(dealt.socket), type: 'rematch', commandId: 'again' }))
     const hostAfter = await hostNext
     const watcherAfter = await watcherNext
     expect(hostAfter).toMatchObject({ type: 'live', you: 's3', eyes: 0, canOpen: true, seq: 0 })
@@ -291,7 +301,7 @@ describe('room lobby', () => {
     await hostSawGuest
     const dealt = nextFrame(hostSocket)
     const guestDealt = nextFrame(guestSocket)
-    hostSocket.send(JSON.stringify({ type: 'deal', commandId: 'd1' }))
+    hostSocket.send(JSON.stringify({ matchId: matches.get(hostSocket), type: 'deal', commandId: 'd1' }))
     const opening = await dealt
     await guestDealt
     await runInDurableObject(stubFor(body.code), (_instance: unknown, state) => {
@@ -320,10 +330,11 @@ describe('room lobby', () => {
     })
     const hostWindow = nextFrame(hostSocket)
     const guestWindow = nextFrame(guestSocket)
-    hostSocket.send(JSON.stringify({ type: 'act', commandId: 'atk', seq: opening.seq, action: { type: 'play', title: 'attack' } }))
+    hostSocket.send(JSON.stringify({ matchId: matches.get(hostSocket), type: 'act', commandId: 'atk', seq: opening.seq, action: { type: 'play', title: 'attack' } }))
     const hostLive = await hostWindow
     const guestLive = await guestWindow
     expect(guestLive.view?.pending).toMatchObject({ kind: 'nope', seat: 's1' })
+    expect(guestLive).toMatchObject({ actor: 's1', quick: true, canAct: true })
     expect(hostLive.deadline).toBeTypeOf('number')
     expect((hostLive.deadline ?? 0) - Date.now()).toBeGreaterThan(3_000)
     expect((hostLive.deadline ?? 0) - Date.now()).toBeLessThan(6_000)
@@ -358,22 +369,22 @@ describe('room lobby', () => {
     const socket = await connect(`nc_player=${host.playerId()}`, body.code)
     await nextFrame(socket)
     const set = nextFrame(socket)
-    socket.send(JSON.stringify({ type: 'settings', commandId: 'set1', config: { rig: 'win', difficulty: 'medium' } }))
+    socket.send(JSON.stringify({ matchId: matches.get(socket), type: 'settings', commandId: 'set1', config: { rig: 'win', difficulty: 'medium' } }))
     await set
     const before = await usageOf(body.code)
 
     const dealt = nextFrame(socket)
-    socket.send(JSON.stringify({ type: 'deal', commandId: 'd1' }))
+    socket.send(JSON.stringify({ matchId: matches.get(socket), type: 'deal', commandId: 'd1' }))
     const live = await dealt
     expect(live.view).toMatchObject({ pending: { kind: 'hitOrStay', seat: 's0' } })
 
     const hitWait = nextFrame(socket)
-    socket.send(JSON.stringify({ type: 'act', commandId: 'hit', seq: live.seq ?? 0, action: { type: 'hit' } }))
+    socket.send(JSON.stringify({ matchId: matches.get(socket), type: 'act', commandId: 'hit', seq: live.seq ?? 0, action: { type: 'hit' } }))
     const hit = await hitWait
     expect(hit.view).toMatchObject({ pending: { kind: 'hitOrStay', seat: 's0' } })
 
     const stayWait = nextFrame(socket)
-    socket.send(JSON.stringify({ type: 'act', commandId: 'stay', seq: hit.seq ?? 0, action: { type: 'stay' } }))
+    socket.send(JSON.stringify({ matchId: matches.get(socket), type: 'act', commandId: 'stay', seq: hit.seq ?? 0, action: { type: 'stay' } }))
     const done = await stayWait
     expect(done.view).toMatchObject({ stage: 'gameOver' })
 
@@ -382,7 +393,7 @@ describe('room lobby', () => {
       expect(history.rounds).toEqual([expect.objectContaining({ net: 0, roundNo: 1, summary: { settlements: [], roomOutcome: 'Won · 211 points' } })])
     })
     const after = await usageOf(body.code)
-    expect(before).toMatchObject({ saves: 3, setAlarms: 0, deleteAlarms: 1, rowDeletes: 0, requests: 3, actionRecords: 0 })
+    expect(before).toMatchObject({ saves: 3, setAlarms: 1, deleteAlarms: 1, rowDeletes: 0, requests: 3, actionRecords: 0 })
     expect(after.saves - before.saves).toBe(3)
     expect(after.setAlarms - before.setAlarms).toBe(3) // Two decisions and one durable delivery
     expect(after.deleteAlarms - before.deleteAlarms).toBe(1)
@@ -410,7 +421,7 @@ describe('room lobby', () => {
     await joined
     const command = async (ws: WebSocket, body: object) => {
       const result = nextFrame(socket)
-      ws.send(JSON.stringify({ ...body, commandId: crypto.randomUUID() }))
+      ws.send(JSON.stringify({ matchId: matches.get(ws), ...body, commandId: crypto.randomUUID() }))
       return result
     }
     await command(socket, { type: 'settings', config: { rig: 'bust' } })
@@ -435,6 +446,86 @@ describe('room lobby', () => {
     expect(await json(host.get('/api/wallet'))).toEqual(wallet)
     expect(await env.DB.prepare('SELECT closed_at FROM room_directory WHERE code=?').bind(code).first('closed_at')).toBeTruthy()
     expect(await runDurableObjectAlarm(stubFor(code))).toBe(false)
+  })
+
+  it('keeps one eye per watcher, acknowledges holds once and cancels them on Leave', async () => {
+    const { code, socket } = await dealtHost()
+    const guest = client()
+    await guest.get('/api/wallet')
+    const cookie = 'nc_player=' + guest.playerId()
+    const watch = await connect(cookie, code)
+    const initial = await nextFrame(watch)
+    const other = await connect(cookie, code)
+    expect(await nextFrame(other)).toMatchObject({ eyes: 1 })
+    const seen = nextFrame(socket)
+    other.close()
+    expect(await seen).toMatchObject({ eyes: 1 })
+    const send = async (commandId: string, type: string) => {
+      const answer = nextFrame(watch)
+      watch.send(JSON.stringify({ type, matchId: initial.matchId, commandId, seatId: 's1' }))
+      return answer
+    }
+    expect(await send('reserve', 'sit')).toMatchObject({ held: 's1', commandId: 'reserve' })
+    expect(await send('reserve', 'sit')).toMatchObject({ held: 's1', snap: true })
+    expect(await send('leave', 'leave')).toMatchObject({ held: null, eyes: 0 })
+    expect(await send('reserve', 'sit')).toMatchObject({ held: null, eyes: 0 })
+    watch.close()
+    socket.close()
+  })
+
+  it('expires an abandoned lobby and cancels grace when the host returns', async () => {
+    const host = client()
+    const { code } = await json<Created>(host.post('/api/rooms', { gameId: 'flip7' }))
+    const alarm = () => runInDurableObject(stubFor(code), (_, state) => state.storage.getAlarm())
+    expect(await alarm()).toBeGreaterThan(Date.now())
+    const cookie = 'nc_player=' + host.playerId()
+    const first = await connect(cookie, code)
+    await nextFrame(first)
+    const second = await connect(cookie, code)
+    await nextFrame(second)
+    const seen = nextFrame(second)
+    first.close()
+    await seen
+    expect(await alarm()).toBeNull()
+    second.close()
+    await vi.waitFor(async () => expect(await alarm()).toBeGreaterThan(Date.now()))
+    const back = await connect(cookie, code)
+    await nextFrame(back)
+    expect(await alarm()).toBeNull()
+    back.close()
+    await vi.waitFor(async () => expect(await alarm()).toBeGreaterThan(Date.now()))
+    await runInDurableObject(stubFor(code), (_, state) => {
+      state.storage.sql.exec("UPDATE room SET body=json_set(body, '$.hostDue', 1)")
+    })
+    await runDurableObjectAlarm(stubFor(code))
+    expect(await env.DB.prepare('SELECT closed_at FROM room_directory WHERE code=?').bind(code).first('closed_at')).toBeTruthy()
+  })
+
+  it('rejects malformed input, stale matches and a move after its deadline', async () => {
+    const { code, socket, seq } = await dealtHost()
+    for (const data of ['null', '[]', '{"type":"act","commandId":"a","matchId":"old"}']) {
+      const frame = nextFrame(socket)
+      socket.send(data)
+      expect(await frame).toMatchObject({ type: 'rejected' })
+    }
+    await rewriteDeadlines(code, { turn: true, grace: false })
+    const reply = new Promise<RoomFrame>((resolve) => {
+      socket.addEventListener('message', (event) => {
+        const frame = JSON.parse(String(event.data)) as RoomFrame
+        if (frame.commandId === 'late') resolve(frame)
+      })
+    })
+    socket.send(JSON.stringify({ matchId: matches.get(socket), commandId: 'late', type: 'act', seq, action: { type: 'hit' } }))
+    expect(await reply).toMatchObject({ type: 'rejected', reason: 'seq' })
+    socket.close()
+  })
+
+  it('limits failed joins across requests and expires the window', async () => {
+    const { allowFailedJoin } = await import('../src/rooms')
+    for (let n = 0; n < 10; n++) expect(await allowFailedJoin(env.DB, 'test', n)).toBe(true)
+    expect(await allowFailedJoin(env.DB, 'test', 10)).toBe(false)
+    expect(await allowFailedJoin(env.DB, 'different', 10)).toBe(true)
+    expect(await allowFailedJoin(env.DB, 'test', 60_000)).toBe(true)
   })
 
   it('answers 404 for a bad code and 400 for a game with no rooms', async () => {

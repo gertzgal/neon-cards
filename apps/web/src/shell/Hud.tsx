@@ -50,7 +50,7 @@ export function HudIcons({ table, guide, gameId }: HudIconsProps) {
   if (guide && id) {
     return (
       <>
-        <GuideButton guide={guide} gameId={id} autoOpen />
+        <GuideButton guide={guide} gameId={id} autoOpen={!!table} />
         <BarIcons {...(table ? { table } : {})} />
       </>
     )
