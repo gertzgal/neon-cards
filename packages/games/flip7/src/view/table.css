@@ -346,3 +346,8 @@
   justify-content: center;
   padding-bottom: 12px;
 }
+
+/* A previous, wider hand must not set the grid minimum on rotation. */
+.f7-me {
+  grid-template-columns: minmax(0, 1fr);
+}

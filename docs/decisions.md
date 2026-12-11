@@ -820,3 +820,6 @@ Keep intermediate deployments closed to production room traffic. The Worker repo
 ## 2026-12-11 · Hide room controls until the Worker allows play
 
 ## 2026-12-11 · Apply the same room availability to Kittens setup
+
+### 2026-12-11 · Let Flip 7 shrink after rotation
+Use a zero grid minimum and cap the measured hand by the current viewport. The previous width can otherwise hold the grid open after a phone narrows. Keep a positive minimum size when watcher rows consume the available height.
