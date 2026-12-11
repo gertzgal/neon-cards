@@ -826,3 +826,5 @@ Store only a public score or outcome for each participant in D1. Use an idempote
 
 ### 2026-12-11 · Keep room commands and deadlines tied to their match
 A new match rotates chairs before a separate Deal. A covered chair returns to its owner for the rematch. Commands acknowledge the current private view so retries cannot rewind the UI. Keep only compact, per-match receipts in SQLite. Spectators count once, and guest Leave releases both a chair and any hold. Expose the actual actor and due time, keep the guide manual in rooms, and show immediate snapshots for timed actions. Use migration 0005 for the rolling join limit and return explicit browser handshake errors.
+### 2026-12-11 · Let Flip 7 shrink after rotation
+Use a zero grid minimum and cap the measured hand by the current viewport. The previous width can otherwise hold the grid open after a phone narrows. Keep a positive minimum size when watcher rows consume the available height.

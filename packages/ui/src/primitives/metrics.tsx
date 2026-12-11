@@ -113,7 +113,7 @@ export function fitTable(
       return (base.height - fixed - rows * seatRow - compactH) / 0.8
     }
     felt = 132
-    const handScale = Math.min(1, handRoom(felt) / handH)
+    const handScale = Math.max(0.28, Math.min(1, handRoom(felt) / handH))
     return {
       ...base,
       feltHeight: felt,
