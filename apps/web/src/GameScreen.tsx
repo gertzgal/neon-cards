@@ -1,3 +1,4 @@
+import { useRoomAccess } from './room-access'
 import { useLayoutEffect, useState } from 'react'
 import { api } from './api'
 import { navigate } from './router'
@@ -91,6 +92,7 @@ function PreGameSheet({
   onBack(): void
 }) {
   const { definition, meta } = plugin.rules
+  const rooms = useRoomAccess()
   const specs = meta.settings ?? []
   const [settings, setSettings] = useState(() => loadGameSettings(definition.id, specs, definition.defaultConfig))
 
@@ -107,7 +109,7 @@ function PreGameSheet({
           onChange={(value) => setSettings({ ...settings, [spec.key]: value })}
         />
       ))}
-      {definition.id === 'exploding-kittens' && (
+      {rooms && definition.id === 'exploding-kittens' && (
         <button
           type="button"
           className="btn wide"

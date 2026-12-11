@@ -15,8 +15,8 @@ const minVisible = 0.45
 const minScale = 0.6
 
 /**
- * Where each card sits in a hand: overlap tightens to fit `maxWidth`, then cards shrink so
- * long hands (Flip 7 runs to 7+ cards) stay readable. Fans rotate and arc.
+ * Where each card sits in a fan or a flat row: overlap tightens to fit `maxWidth`, then cards shrink.
+ * Fans rotate and arc.
  */
 /**
  * A straight side-by-side row. No fan, no arc, no rotation.
@@ -48,6 +48,53 @@ export function straightRow(
   return { width, card, slots, scrolls: width > maxWidth + 0.5 }
 }
 
+/**
+ * A straight row that scales down until it fits `maxWidth`.
+ * No overlap, wrap, fan, rotation, or scroll. `startScale` shrinks the size token first,
+ * so a one-card row can open smaller than the shared hand. `gap` stays put while the row fits
+ * and while the cards can shrink around it. It only tightens once cards would drop below
+ * `minCard`, or once that is the only way to stay inside.
+ */
+export function fittedRow(
+  count: number,
+  card: Size,
+  maxWidth: number,
+  startScale = 1,
+  gap = 6,
+  minCard = 1,
+): { width: number; card: Size; slots: SlotPlacement[] } {
+  const baseW = card.w * startScale
+  const baseH = card.h * startScale
+  const full = { w: Math.max(1, Math.round(baseW)), h: Math.max(1, Math.round(baseH)) }
+  if (count <= 0 || maxWidth <= 0 || baseW <= 0) return { width: 0, card: full, slots: [] }
+  const gaps = Math.max(0, count - 1)
+  let stepGap = gaps > 0 ? gap : 0
+  let w = full.w
+  let h = full.h
+  const rowOf = (cw: number, cg: number) => count * cw + cg * gaps
+  const floor = Math.max(1, Math.min(full.w, minCard))
+  if (rowOf(w, stepGap) > maxWidth) {
+    if (stepGap * gaps >= maxWidth) stepGap = gaps > 0 ? Math.max(0, (maxWidth - count) / gaps) : 0
+    const usable = maxWidth - stepGap * gaps
+    const scale = usable > 0 ? Math.min(1, usable / (count * baseW)) : 0
+    w = Math.max(1, Math.floor(baseW * Math.max(0, scale)))
+    if (w < floor && gaps > 0) {
+      w = floor
+      stepGap = Math.max(0, (maxWidth - count * w) / gaps)
+    }
+    h = Math.max(1, Math.round(baseH * (w / baseW)))
+    if (rowOf(w, stepGap) > maxWidth + 0.01 && gaps > 0) stepGap = Math.max(0, (maxWidth - count * w) / gaps)
+    while (rowOf(w, stepGap) > maxWidth + 0.01 && w > 1) {
+      w -= 1
+      h = Math.max(1, Math.round(baseH * (w / baseW)))
+      stepGap = gaps > 0 ? Math.max(0, (maxWidth - count * w) / gaps) : 0
+    }
+  }
+  const advance = w + stepGap
+  const slots = Array.from({ length: count }, (_, i) => ({ x: i * advance, y: 0, rotate: 0 }))
+  return { width: count > 1 ? w + (count - 1) * advance : w, card: { w, h }, slots }
+}
+
 export function handLayout(
   count: number,
   base: Size,
@@ -70,7 +117,7 @@ export function handLayout(
 }
 
 /** A row or fan of cards. Each card sits in a slot that the juice system animates. */
-export function Hand<Face>({ cards, renderer, size = 'hand', layout, maxWidth, gap, state, testId }: HandProps<Face>) {
+export function Hand<Face>({ cards, renderer, size = 'hand', layout, maxWidth, scale, gap, state, testId }: HandProps<Face>) {
   const metrics = useTableMetrics()
   const box = metrics.card[size]
   const mode = layout ?? (size === 'hand' ? 'fan' : 'row')
@@ -85,12 +132,15 @@ export function Hand<Face>({ cards, renderer, size = 'hand', layout, maxWidth, g
         : metrics.phone
           ? metrics.width * 0.4
           : Math.min(metrics.width * 0.2, 280))
-  const strip = mode === 'strip' ? straightRow(cards.length, box, limit, true, gap) : null
-  const laid = strip ?? handLayout(cards.length, box, mode, limit, size)
+  const fit = mode === 'fit' ? fittedRow(cards.length, box, limit, scale ?? 1, gap) : null
+  const strip = mode === 'strip' ? straightRow(cards.length, box, limit) : null
+  const straightMode = mode === 'fan' || mode === 'row' ? mode : 'row'
+  const laid = fit ?? strip ?? handLayout(cards.length, box, straightMode, limit, size)
   const { width, card: fitted, slots } = laid
   const minWidth = size === 'tray' ? box.w * 2 + 8 : 0
   const frame = Math.max(width, minWidth)
   const viewWidth = strip?.scrolls ? limit : frame
+  const flat = Boolean(fit || strip)
   const slotsView = cards.map((c, i) => {
     const slot = slots[i] ?? { x: 0, y: 0, rotate: 0 }
     return (
@@ -104,13 +154,13 @@ export function Hand<Face>({ cards, renderer, size = 'hand', layout, maxWidth, g
             width: fitted.w,
             height: fitted.h,
             zIndex: i,
-            transform: strip ? `translate(${slot.x}px, 0px)` : `translate(${slot.x}px, ${slot.y}px) rotate(${slot.rotate}deg)`,
+            transform: flat ? `translate(${slot.x}px, 0px)` : `translate(${slot.x}px, ${slot.y}px) rotate(${slot.rotate}deg)`,
             '--nc-c': cardAccent(renderer, c.face),
           } as CSSProperties
         }
       >
         <div className="nc-fly">
-          <div className={`nc-sway${size === 'compact' || strip ? ' nc-still' : ''}`}>
+          <div className={`nc-sway${size === 'compact' || flat ? ' nc-still' : ''}`}>
             <PlayingCard card={c} renderer={renderer} size={size} box={fitted} {...(state ? { state } : {})} />
           </div>
         </div>
@@ -123,8 +173,8 @@ export function Hand<Face>({ cards, renderer, size = 'hand', layout, maxWidth, g
       data-testid={testId}
       data-state={state}
       data-count={cards.length}
-      data-layout={strip ? 'strip' : mode}
-      style={{ width: viewWidth, height: fitted.h }}
+      data-layout={fit ? 'fit' : strip ? 'strip' : mode}
+      style={{ width: viewWidth, height: strip ? fitted.h + 40 : fitted.h }}
     >
       {strip ? (
         <div className="nc-hand-scroll" style={{ width: viewWidth }}>

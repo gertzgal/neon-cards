@@ -45,11 +45,13 @@ export interface HandProps<Face = unknown> {
   cards: CardView<Face>[]
   renderer: CardFaceRenderer<Face>
   size?: CardSize
-  /** `fan` rotates and arcs. `row` is flat. `strip` is a straight row with a gap that shrinks to fit. */
-  layout?: 'fan' | 'row' | 'strip'
-  /** Max width the hand may use before a strip shrinks, in px. Defaults per size and viewport. */
+  /** `fan` rotates and arcs. `row` is flat. `strip` overlaps slightly, then scrolls. `fit` scales a straight row into `maxWidth`. */
+  layout?: 'fan' | 'row' | 'strip' | 'fit'
+  /** Max width the hand may use before cards overlap more, in px. `fit` scales the row into this width. Defaults per size and viewport. */
   maxWidth?: number
-  /** Gap between strip cards, in px. Defaults to the solo 8px gap. */
+  /** `fit` only. Scales the size token before the row is fitted, so the opening card can be smaller than the shared hand. */
+  scale?: number
+  /** `fit` only. Space between cards, in px. Defaults to 6. Tightens only when that is what keeps the row inside `maxWidth`. */
   gap?: number
   state?: SeatState
   testId?: string
