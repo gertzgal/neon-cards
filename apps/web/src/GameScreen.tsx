@@ -93,6 +93,8 @@ function PreGameSheet({
 }) {
   const { definition, meta } = plugin.rules
   const rooms = useRoomAccess()
+  const [opening, setOpening] = useState(false)
+  const [error, setError] = useState('')
   const specs = meta.settings ?? []
   const [settings, setSettings] = useState(() => loadGameSettings(definition.id, specs, definition.defaultConfig))
 
@@ -114,17 +116,26 @@ function PreGameSheet({
           type="button"
           className="btn wide"
           data-testid="pregame-friends"
+          disabled={opening}
           onClick={() => {
-            void api.createRoom('exploding-kittens').then((created) => {
+            if (opening) return
+            setOpening(true)
+            setError('')
+            void api.createRoom('exploding-kittens', Number(settings.opponents) + 1, String(settings.difficulty)).then((created) => {
               navigate({ name: 'room', code: created.code })
+            }, (err: unknown) => {
+              setError(err instanceof Error ? err.message : 'Could not open room')
+              setOpening(false)
             })
           }}
         >
-          Play with friends
+          {opening ? 'Opening…' : 'Play with friends · ' + (Number(settings.opponents) + 1) + ' seats'}
         </button>
       )}
+      {error && <p role="alert">{error}</p>}
       <button
         type="button"
+        disabled={opening}
         className="btn main wide"
         data-testid="pregame-play"
         onClick={() => {
@@ -134,7 +145,7 @@ function PreGameSheet({
       >
         Play
       </button>
-      <button type="button" className="btn wide" data-testid="pregame-back" onClick={onBack}>
+      <button type="button" className="btn wide" data-testid="pregame-back" disabled={opening} onClick={onBack}>
         Back
       </button>
     </Sheet>

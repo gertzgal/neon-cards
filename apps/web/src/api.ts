@@ -85,6 +85,8 @@ export const api = {
     }),
   history: (gameId: string | null) =>
     call<{ rounds: Round[] }>(gameId ? `/history?gameId=${encodeURIComponent(gameId)}` : '/history'),
-  createRoom: (gameId: string) =>
-    call<{ code: string }>('/rooms', { method: 'POST', body: JSON.stringify({ gameId }) }),
+  roomName: () => call<{ locked: boolean }>('/rooms/profile/name'),
+  chooseName: (name: string) => call('/rooms/profile/name', { method: 'POST', body: JSON.stringify({ name }) }),
+  createRoom: (gameId: string, seats?: number, difficulty?: string) =>
+    call<{ code: string }>('/rooms', { method: 'POST', body: JSON.stringify({ gameId, seats, difficulty }) }),
 }

@@ -20,6 +20,8 @@ export interface LiveRoom {
   gameId: string
   hostId: string
   historyId: string
+  turnMs: number
+  quickMs: number
   config: unknown
   chairs: LiveChair[]
   watching: string[]

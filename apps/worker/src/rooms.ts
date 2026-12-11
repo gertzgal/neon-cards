@@ -1,8 +1,6 @@
 import { mintCode, parseCode, randomNickname } from '@neon-cards/room'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { schema, type Db } from './db'
-
-
 
 function byte(): number {
   const buf = new Uint8Array(1)
@@ -18,8 +16,10 @@ export async function nicknameFor(db: Db, playerId: string): Promise<string> {
     .get()
   if (row?.nickname) return row.nickname
   const nickname = randomNickname(byte)
-  await db.update(schema.players).set({ nickname, nicknameLocked: 1 }).where(eq(schema.players.id, playerId))
-  return nickname
+  await db.update(schema.players).set({ nickname })
+    .where(and(eq(schema.players.id, playerId), isNull(schema.players.nickname)))
+  const saved = await db.select().from(schema.players).where(eq(schema.players.id, playerId)).get()
+  return saved?.nickname ?? nickname
 }
 
 export async function mintUnique(db: Db): Promise<string> {

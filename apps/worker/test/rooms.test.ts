@@ -544,3 +544,23 @@ describe('room lobby', () => {
     expect((await p.post('/api/rooms', { gameId: 'flip7', seats: 9 })).status).toBe(400)
   })
 })
+
+it('accepts one explicit nickname and remembers the actual lobby settings across reconnect', async () => {
+  const host = client()
+  const { code } = await json<Created>(host.post('/api/rooms', { gameId: 'exploding-kittens', seats: 3, difficulty: 'hard' }))
+  expect((await host.post('/api/rooms/profile/name', { name: 'Card Queen' })).status).toBe(200)
+  expect((await host.post('/api/rooms/profile/name', { name: 'Other' })).status).toBe(409)
+  const socket = await connect('nc_player=' + host.playerId(), code)
+  const frame = await nextFrame(socket)
+  expect(frame).toMatchObject({ capacity: 3, difficulty: 'hard', seats: [{ name: 'Card Queen' }] })
+  const update = nextFrame(socket)
+  socket.send(JSON.stringify({ matchId: frame.matchId, type: 'settings', commandId: 'set', config: { turnMs: 60000, quickMs: 10000 } }))
+  expect(await update).toMatchObject({ turnMs: 60000, quickMs: 10000, difficulty: 'hard' })
+  const dealt = nextFrame(socket)
+  socket.send(JSON.stringify({ matchId: frame.matchId, type: 'deal', commandId: 'deal' }))
+  const next = await dealt
+  expect(next.seats).toHaveLength(3)
+  expect(next.seats?.[1]).toMatchObject({ kind: 'cpu', difficulty: 'hard' })
+  expect(next.deadline).toBeGreaterThan(Date.now() + 55000)
+  socket.close()
+})

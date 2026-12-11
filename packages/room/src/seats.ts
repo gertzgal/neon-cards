@@ -43,13 +43,25 @@ function isDifficulty(value: string | undefined): value is RoomDifficulty {
  * The caller appends house seats. This list does not add `config.opponents` on top.
  */
 export function roomSeats(room: Lobby, difficulty: RoomDifficulty): RoomSeat[] {
-  let cpu = 0
+  const names = new Set(room.chairs.map((c) => c.nickname?.toLowerCase()))
+  let index = 0
   return room.chairs.map((chair) => {
     if (chair.playerId && chair.nickname) {
       return { id: chair.seatId, kind: 'human' as const, name: chair.nickname }
     }
-    cpu += 1
-    return { id: chair.seatId, kind: 'cpu' as const, name: randomNickname(() => cpu * 5 + 1), difficulty }
+    let name: string
+    do {
+      // The random match id supplies a stable starting point across the 64 name pairs.
+      const n = (room.historyId.charCodeAt(0) + index++ * 13) % 64
+      let first = true
+      name = randomNickname(() => {
+        if (!first) return n % 8
+        first = false
+        return Math.floor(n / 8)
+      })
+    } while (names.has(name.toLowerCase()))
+    names.add(name.toLowerCase())
+    return { id: chair.seatId, kind: 'cpu' as const, name, difficulty }
   })
 }
 

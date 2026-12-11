@@ -351,3 +351,15 @@
 .f7-me {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* Reserve vertical space for actions on short phones even when the room bar wraps. */
+.f7:has(.nc-hud-center) .f7-extras:has([data-count="0"]) { display: none; }
+@media (max-width: 699px) and (max-height: 760px) {
+  .f7:has(.nc-hud-center) .nc-seat { padding: 2px 6px; column-gap: 4px; }
+  .f7:has(.nc-hud-center) .nc-opponents { gap: 3px; }
+  .f7:has(.nc-hud-center) .nc-seat-name { font-size: 17px; }
+  .f7:has(.nc-hud-center) .nc-zone-middle,
+  .f7:has(.nc-hud-center) .f7-middle { margin-top: 0; min-height: 72px; }
+  .f7:has(.nc-hud-center) .f7-me { gap: 1px; }
+  .f7:has(.nc-hud-center) .nc-felt { height: 101px; }
+}

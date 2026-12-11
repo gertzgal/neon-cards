@@ -831,3 +831,8 @@ Use a zero grid minimum and cap the measured hand by the current viewport. The p
 
 ### 2026-12-11 · Reserve room space for Kittens decisions
 Allocate the felt by the actual number of insertion positions and a 32px minimum target. Show up to three backs with an exact count, OUT for eliminated seats, and the decision holder separately from owed turns. Offer direct Nope and Pass controls. Keep solo card selection and layout intact.
+
+### 2026-12-11 · Make pregame choices visible in the lobby
+The Kittens opponent count sets room capacity including the host. Matching humans displace fillers. Expose seat count, difficulty and clock choices before Deal. A generated name persists until its owner makes one explicit choice, stored atomically. Room labels disambiguate duplicate names. The Home shortcut identifies Flip 7.
+
+Rechecking the final room bar on a short phone showed that Flip 7 still reserved a row for zero extra cards. Collapse the empty row, observe wrapped HUD height and check both opening actions before scrolling.

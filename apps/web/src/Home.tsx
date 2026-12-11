@@ -14,6 +14,7 @@ export function Home() {
   const [error, setError] = useState('')
 
   const playWithFriends = () => {
+    if (pending) return
     setPending(true)
     setError('')
     void api.createRoom('flip7').then(
@@ -62,7 +63,7 @@ export function Home() {
         )}
         {rooms && <section className="friends">
           <button type="button" className="btn main wide" data-testid="play-with-friends" disabled={pending} onClick={playWithFriends}>
-            Play with friends
+            Flip 7 with friends
           </button>
           <form className="room-join" onSubmit={join}>
             <input

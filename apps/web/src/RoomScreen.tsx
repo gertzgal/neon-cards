@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { LiveFrame } from '@neon-cards/room'
 import { findGame } from './games'
 import { navigate } from './router'
+import { RoomSetup } from './RoomSetup'
 import { HudIcons } from './shell/Hud'
 import { useRoom, messages } from './useRoom'
 
@@ -68,7 +69,7 @@ function Room({ code }: { code: string }) {
             Rematch
           </button>
         )}
-                {live && <Countdown frame={frame} />}
+        {live && <Countdown frame={frame} />}
         {!you && <span className="room-chip">{frame.type === 'live' && frame.held ? 'Reserved · next round' : 'Watching'}</span>}
         {frame.type === 'live' && frame.backSeat && <span className="room-chip">Bot playing for you</span>}
         {openCpu.map((seat) => (
@@ -91,10 +92,11 @@ function Room({ code }: { code: string }) {
         {!live && <main className="room-lobby">
           <h1>{plugin?.rules.meta.title}</h1>
           {bar}
-          <p>{frame.host ? 'Share the code, then deal when everyone is ready.' : 'Waiting for the host to deal.'}</p>
+          <p>{frame.host ? (frame.type === 'lobby' ? 'Share the code, then deal when everyone is ready.' : 'New match · Deal when everyone is ready.') : 'Waiting for the host to deal.'}</p>
           <ul className="room-seats" data-testid="room-seats">
-            {frame.seats.map((seat) => <li key={seat.id} data-testid={'seat-' + seat.id}>{seat.name}{seat.id === you && ' · You'}</li>)}
+            {frame.seats.map((seat) => <li key={seat.id} data-testid={'seat-' + seat.id}>{seat.name}{seat.id === you && ' · You'}{frame.type === 'lobby' && seat.id === 's0' && ' · Host'}</li>)}
           </ul>
+          {frame.type === 'lobby' && <RoomSetup frame={frame} configure={room.configure} busy={room.busy} />}
           {plugin && <HudIcons guide={plugin.guide} gameId={frame.gameId} />}
         </main>}
         {live && plugin && (

@@ -136,6 +136,7 @@ export function useRoom(code: string) {
   return {
     frame, busy, events, status, error, act,
     retry: () => { setStatus('connecting'); setAttempt((n) => n + 1) },
+    configure: (config: Record<string, unknown>) => send({ type: 'settings', config }),
     deal: () => send({ type: 'deal' }),
     back: () => send({ type: 'back' }),
     rematch: () => send({ type: 'rematch' }),

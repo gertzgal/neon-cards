@@ -11,8 +11,6 @@ import {
 } from '@neon-cards/engine'
 import {
   HOST_GRACE_MS,
-  QUICK_MS,
-  TURN_MS,
   isQuickWindow,
   applyHolds,
   addSocket,
@@ -366,8 +364,9 @@ export class RoomObject implements DurableObject {
   private async init(request: Request): Promise<Response> {
     const existing = this.read()
     if (existing) return Response.json(this.frameFor(existing, '', false, []))
-    const body = (await request.json()) as { code: string; gameId: string; hostId: string; nickname: string; seats: number }
+    const body = (await request.json()) as { code: string; gameId: string; hostId: string; nickname: string; seats: number; difficulty: string }
     const lobby = createLobby(body)
+    lobby.config = { difficulty: body.difficulty }
     lobby.historyId = crypto.randomUUID()
     lobby.hostDue = Date.now() + HOST_GRACE_MS
     this.save(lobby)
@@ -445,6 +444,8 @@ export class RoomObject implements DurableObject {
       gameId: lobby.gameId,
       hostId: lobby.hostId,
       historyId: lobby.historyId,
+      turnMs: lobby.turnMs,
+      quickMs: lobby.quickMs,
       config,
       chairs: liveChairs(lobby.chairs, [...playing, ...house]),
       watching: lobby.watching,
@@ -537,8 +538,16 @@ export class RoomObject implements DurableObject {
       return
     }
     try {
-      const nextConfig = rules.definition.parseConfig(stripRig(config, this.env.DEV_RIG === '1'))
-      this.save({ ...state, config: nextConfig })
+      if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error()
+      const { seats = state.chairs.length, turnMs = state.turnMs, quickMs = state.quickMs, ...game } = config as Record<string, unknown>
+      if (typeof seats !== 'number' || !Number.isInteger(seats) || seats < rules.definition.seats.min ||
+        seats > rules.definition.seats.max || state.chairs.slice(seats).some((chair) => chair.playerId)) throw new Error()
+      if (typeof turnMs !== 'number' || ![15000, 30000, 60000].includes(turnMs)) throw new Error()
+      if (typeof quickMs !== 'number' || ![5000, 10000].includes(quickMs)) throw new Error()
+      if (Object.keys(game).some((key) => !['difficulty', 'rig'].includes(key))) throw new Error()
+      const nextConfig = rules.definition.parseConfig(stripRig({ ...state.config as object, ...game }, this.env.DEV_RIG === '1'))
+      const chairs = Array.from({ length: seats }, (_, i) => state.chairs[i] ?? { seatId: 's' + i, nickname: null, playerId: null })
+      this.save({ ...state, chairs, turnMs, quickMs, config: nextConfig })
       this.record(att.playerId, commandId)
       this.publish(undefined, [], att.playerId, commandId)
     } catch {
@@ -561,10 +570,10 @@ export class RoomObject implements DurableObject {
     const toAct = rules.definition.toAct(room.match.state)
     const actions = toAct ? (rules.definition.legalActions(room.match.state, toAct) as { type?: unknown }[]) : []
     if (toAct && isQuickWindow(rules.meta.quick?.types, actions)) {
-      return { ...room, deadlines: { ...room.deadlines, turn: null, quick: { seatId: toAct, dueAt: now + QUICK_MS } } }
+      return { ...room, deadlines: { ...room.deadlines, turn: null, quick: { seatId: toAct, dueAt: now + room.quickMs } } }
     }
     const human = room.chairs.find((chair) => chair.kind === 'human' && chair.seatId === toAct)
-    const turn = human ? { seatId: human.seatId, dueAt: now + TURN_MS } : null
+    const turn = human ? { seatId: human.seatId, dueAt: now + room.turnMs } : null
     return { ...room, deadlines: { ...room.deadlines, turn, quick: null } }
   }
 
@@ -692,7 +701,9 @@ export class RoomObject implements DurableObject {
     if (room.holds.some((hold) => hold.playerId === att.playerId || hold.seatId === seatId)) return 'hold'
     const chair = room.chairs.find((item) => item.seatId === seatId)
     if (chair?.kind !== 'cpu' || chair.away !== null) return 'illegal'
-    const hold = { playerId: att.playerId, seatId, nickname: att.nickname }
+    const names = [...room.holds.map((item) => item.nickname), ...room.chairs.map((item) => item.kind === 'human' ? item.nickname : item.name)]
+    const nickname = names.some((name) => name.toLowerCase() === att.nickname.toLowerCase()) ? att.nickname.slice(0, 9) + ' #' + (Number(seatId.slice(1)) + 1) : att.nickname
+    const hold = { playerId: att.playerId, seatId, nickname }
     if (room.phase === 'playing' || (room.phase === 'over' && room.gameId === 'exploding-kittens')) {
       this.save({ ...room, holds: [...room.holds, hold] })
       return null

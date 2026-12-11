@@ -30,6 +30,7 @@ describe('private frames', () => {
       gameId: 'flip7',
       hostId: 'host',
       historyId: 'h1',
+      turnMs: 30000, quickMs: 5000,
       config: {},
       chairs: [
         { kind: 'human', seatId: 's0', playerId: 'host', nickname: 'Neon Ace', misses: 0 },

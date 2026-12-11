@@ -1,3 +1,5 @@
+import { QUICK_MS, TURN_MS } from './clock'
+
 export interface LobbyChair {
   seatId: string
   playerId: string | null
@@ -21,6 +23,8 @@ export interface Lobby {
   generation: number
   historyId: string
   hostDue: number | null
+  turnMs: number
+  quickMs: number
 }
 
 export interface ClosedRoom {
@@ -32,6 +36,10 @@ export type RoomState = Lobby | ClosedRoom
 
 export interface LobbyFrame {
   type: 'lobby'
+  capacity: number
+  difficulty: string
+  turnMs: number
+  quickMs: number
   code: string
   gameId: string
   matchId: string
@@ -98,6 +106,8 @@ export function createLobby(input: { code: string; gameId: string; hostId: strin
     generation: 0,
     historyId: input.code,
     hostDue: null,
+    turnMs: TURN_MS,
+    quickMs: QUICK_MS,
   }
 }
 
@@ -107,9 +117,15 @@ function chairOf(room: Lobby, playerId: string): LobbyChair | undefined {
 
 /** Takes the first open chair. Already seated players stay put. A full room throws. */
 export function seatPlayer(room: Lobby, playerId: string, nickname: string): Lobby {
-  if (chairOf(room, playerId)) return room
+  const mine = chairOf(room, playerId)
+  const duplicate = room.chairs.some((chair) => chair.playerId !== playerId && chair.nickname?.toLowerCase() === nickname.toLowerCase())
+  if (mine) {
+    const label = duplicate ? nickname.slice(0, 9) + ' #' + (room.chairs.indexOf(mine) + 1) : nickname
+    return { ...room, chairs: room.chairs.map((c) => c === mine ? { ...c, nickname: label } : c) }
+  }
   const open = room.chairs.find((chair) => chair.playerId === null)
   if (!open) throw new Error('full')
+  if (duplicate) nickname = nickname.slice(0, 9) + ' #' + (room.chairs.indexOf(open) + 1)
   return {
     ...room,
     watching: room.watching.filter((id) => id !== playerId),
@@ -157,6 +173,10 @@ export function lobbyFrame(room: Lobby, playerId: string): LobbyFrame {
   const mine = chairOf(room, playerId)
   return {
     type: 'lobby',
+    capacity: room.chairs.length,
+    difficulty: (room.config as { difficulty?: string }).difficulty ?? 'medium',
+    turnMs: room.turnMs,
+    quickMs: room.quickMs,
     code: room.code,
     gameId: room.gameId,
     matchId: room.historyId,
