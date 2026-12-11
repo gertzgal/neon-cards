@@ -746,3 +746,5 @@ Reject incompatible saves at resume and offer a fresh game. The v1 opening deale
 ## 2026-12-11 · Room rollout
 
 Keep intermediate deployments closed to production room traffic. The Worker reports availability to the shell. The local verification stack stays enabled.
+
+## 2026-12-11 · Hide room controls until the Worker allows play
