@@ -225,6 +225,8 @@ The server is authoritative. The shoe and hidden cards live only on the server.
 - D1 tables: `players`, `wallets`, `sessions(id, player_id, game_id, game_version, seed, config, state_json, status, created_at)`, `actions(session_id, seq, seat, action_json, response_json, created_at)` (`response_json` is stored on human actions so a retried `seq` replays it), `rounds(id, session_id, round_no, summary_json, net, created_at)`, `wallet_ledger(player_id, delta, reason, ref, created_at)`.
 - Dev-only rigging: when `env.DEV_RIG === "1"`, `config.rig` stacks the shoe (e.g. "blackjack", "bust", "split", "dealerbj"), matching the prototype's `?rig=` param, and `POST /api/sessions` accepts a `seed` string. Without it both are a 400. The local scripts (`pnpm dev`, `pnpm start`, e2e, verify) pass `--var DEV_RIG:1`; `wrangler deploy` never does.
 
+A session whose rules version has changed returns 409 on resume before rendering a view. The player can start a new game and keeps their history.
+
 ## Verification bar
 - Rules: every rule and payout has a Vitest case with a literal expected result.
 - Multi-seat: the engine and worker are proven with a tiny test-only game (for example "high card", 1 human + 1 to 3 CPUs) that exercises turn order, the CPU loop, `turn` events, config parsing, and replay. No Flip 7 rules are needed to prove the platform is ready.

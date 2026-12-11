@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Seat, SeatId } from '@neon-cards/engine'
-import { api } from './api'
+import { api, ApiError } from './api'
 import type { EventBatch, GamePlugin } from '@neon-cards/ui'
 
 export type SessionState =
@@ -117,7 +117,10 @@ export function useGameSession(plugin: GamePlugin, onWallet: (balance: number) =
     if (booted.current) return
     booted.current = true
     const stored = Object.keys(devConfig()).length ? null : localStorage.getItem(storeKey(gameId))
-    if (stored) resume(stored).catch(reset)
+    if (stored) resume(stored).catch((err: unknown) => {
+      if (err instanceof ApiError && err.status === 409) setState({ status: 'error', message: err.message })
+      else reset()
+    })
   }, [gameId, resume, reset])
 
   const act = useCallback(

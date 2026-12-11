@@ -688,3 +688,7 @@ One `placeTable` places every table, solo and multiplayer, every game. Blackjack
 ## After shots are the real widgets (Platform, 2026-10-19)
 
 The after shots in `docs/layout-rearchitecture.md` are the same scenes as the before shots. The real cards, labels, badges, and buttons sit in the frames `placeTable` returns. The wireframe boxes are gone. The list under Before and after is every change a player would see. The games are still not migrated. Nothing merges.
+
+## 2026-12-11 · Flip 7 upgrade
+
+Reject incompatible saves at resume and offer a fresh game. The v1 opening dealer consumed a different random draw, so replaying the old log as v2 could change the result. Preserve the original record and history.
