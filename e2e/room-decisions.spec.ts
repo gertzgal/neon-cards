@@ -63,7 +63,7 @@ test('a watcher joining, reserving and leaving preserves the selected card', asy
   await selected.click()
   const watcher = await browser.newPage()
   try {
-    await watcher.goto(page.url().split('?')[0]!)
+    await watcher.goto(page.url().replace(/\?.*$/, ''))
     await watcher.getByTestId('sit-s1').click()
     await expect(watcher.getByText(/Reserved/)).toBeVisible()
     await expect(page.getByTestId('spectator-count')).toHaveText('1')
