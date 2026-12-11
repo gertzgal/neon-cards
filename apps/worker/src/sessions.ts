@@ -338,6 +338,9 @@ export async function getSession(db: Db, games: Registry, playerId: string, sess
   const row = await loadOwned(db, playerId, sessionId)
   const rules = rulesFor(games, row.gameId)
   const match = JSON.parse(row.stateJson) as Match
+  if (row.gameVersion !== rules.definition.version || match.version !== rules.definition.version) {
+    throw new ApiError(409, 'This saved game uses older rules. Start a new game to continue. Your history is safe.')
+  }
   const wallet = chipsBalance(rules, playerId, row.balance)
   return {
     sessionId,
