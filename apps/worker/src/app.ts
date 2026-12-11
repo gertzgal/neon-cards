@@ -108,6 +108,13 @@ export function createApp(games: readonly GameRules[], devGames: readonly GameRu
     return c.json({ rounds: await history(c.var.db, c.var.playerId, c.req.query('gameId') || undefined) })
   })
 
+  const enabled = (env: AppEnv['Bindings']) => env.ROOMS_ENABLED === '1' || env.DEV_RIG === '1'
+  app.get('/room-access', (c) => c.json({ enabled: enabled(c.env) }))
+  app.use('/rooms/*', async (c, next) => {
+    if (!enabled(c.env)) return c.notFound()
+    await next()
+  })
+
   app.post('/rooms', withPlayer, async (c) => {
     await ensurePlayer(c)
     const body = await jsonBody(c.req.raw)
