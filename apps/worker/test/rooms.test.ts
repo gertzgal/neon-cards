@@ -564,3 +564,27 @@ it('accepts one explicit nickname and remembers the actual lobby settings across
   expect(next.deadline).toBeGreaterThan(Date.now() + 55000)
   socket.close()
 })
+
+it('rotates Kittens into an undealt match and rejects commands from the old one', async () => {
+  const host = client()
+  const { code } = await json<Created>(host.post('/api/rooms', { gameId: 'exploding-kittens', seats: 2 }))
+  const socket = await connect('nc_player=' + host.playerId(), code)
+  const original = await nextFrame(socket)
+  const send = (type: string, commandId: string, matchId = original.matchId) => {
+    const answer = nextFrame(socket)
+    socket.send(JSON.stringify({ matchId, commandId, type }))
+    return answer
+  }
+  await send('deal', 'first')
+  await runInDurableObject(stubFor(code), (_, state) => {
+    state.storage.sql.exec("UPDATE room SET body=json_set(body, '$.phase', 'over')")
+  })
+  const ready = await send('rematch', 'rotate')
+  expect(ready).toMatchObject({ phase: 'ready', deadline: null, canAct: false, canOpen: true, you: 's1', view: null })
+  expect(ready.matchId).not.toBe(original.matchId)
+  expect(await send('deal', 'delayed')).toMatchObject({ type: 'rejected', reason: 'seq' })
+  const second = await send('deal', 'start', ready.matchId)
+  expect(second.view?.me).toBe('s1')
+  expect(second.seq).toBeGreaterThan(0)
+  socket.close()
+})
