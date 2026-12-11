@@ -30,3 +30,10 @@ describe('room directory', () => {
     ).rejects.toThrow()
   })
 })
+
+it('disables creation and upgrades together during rollout', async () => {
+  const { client } = await import('./client')
+  const p = client({ DEV_RIG: '0', ROOMS_ENABLED: '0' })
+  expect((await p.post('/api/rooms', { gameId: 'flip7' })).status).toBe(404)
+  expect((await p.get('/api/rooms/ABCD')).status).toBe(404)
+})
