@@ -244,3 +244,19 @@ describe('Flip 7 opening on solo HTTP', () => {
     expect(body.seq).toBeGreaterThan(0)
   })
 })
+
+it.each(['ready', 'playing', 'roundOver'])('rejects legacy Flip 7 %s on resume and lets the player restart', async (stage) => {
+  const p = client()
+  const create = () => json<Created>(p.post('/api/sessions', { gameId: 'flip7', config: { rig: 'win' } }))
+  const stale = await create()
+  await env.DB.prepare(
+    "UPDATE sessions SET game_version=1, state_json=json_set(state_json,'$.version',1,'$.state.human','you','$.state.stage',?) WHERE id=?",
+  ).bind(stage, stale.sessionId).run()
+  const resume = await p.get('/api/sessions/' + stale.sessionId)
+  expect(resume.status).toBe(409)
+  expect(await resume.text()).toContain('Start a new game')
+  const fresh = await create()
+  const path = '/api/sessions/' + fresh.sessionId
+  expect((await p.post(path + '/actions', { seq: 0, action: { type: 'nextRound' } })).status).toBe(200)
+  expect(await json(p.get(path))).toMatchObject({ status: 'active', seq: 1 })
+})
