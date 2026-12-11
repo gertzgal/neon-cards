@@ -254,3 +254,37 @@
 :root[data-motion='reduced'] .ek .nc-seat[data-pick='true'] {
   animation: none;
 }
+
+.ek[data-room] .ek-inserts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(32px, 1fr));
+  gap: 3px;
+  padding: 0;
+  margin: 0;
+}
+
+.ek[data-room] .ek-inserts button {
+  height: 32px;
+  padding: 0;
+  font-size: 15px;
+}
+
+.ek[data-room] .ek-inserts button[data-end='bottom'] {
+  font-size: 12px;
+  letter-spacing: -0.3px;
+}
+
+.ek[data-room] .nc-zone-middle { width: 100%; }
+.ek[data-room] .nc-zone-bottom { margin-bottom: -8px; }
+.ek[data-room] .ek-middle { min-height: 72px; gap: 8px; }
+
+@media (max-width: 699px) {
+  .ek[data-room] .nc-seat { padding: 3px 7px; column-gap: 4px; }
+  .ek[data-room] .nc-seat-name { font-size: 18px; }
+  .ek[data-room] .nc-seat-status { font-size: 15px; min-height: 15px; }
+  .ek[data-room] .nc-opponents { gap: 3px; }
+  .ek[data-room] .ek-discard, .ek[data-room] .ek-known { gap: 2px; }
+  .ek[data-room] .nc-rule-line { font-size: 16px; }
+  .ek[data-room] .nc-play-dock { width: 76px; min-width: 76px; }
+  .ek[data-room] .nc-play-dock[data-open='false'] { width: 0; min-width: 0; }
+}

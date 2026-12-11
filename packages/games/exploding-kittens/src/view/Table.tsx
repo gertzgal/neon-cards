@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { CardView, GameEvent, SeatId } from '@neon-cards/engine'
 import {
   ActionBar,
+  MetricsScope,
   Hud,
   NeonButton,
   OpponentRows,
@@ -202,7 +203,8 @@ export function ExplodingKittensTable({ seats, humanSeat, view, events, act, bus
     return () => observer.disconnect()
   })
 
-  const acting = playback.playing ? playback.actingSeat : display.turn
+  const shared = hudCenter != null
+  const acting = playback.playing ? playback.actingSeat : view.pending?.seat ?? display.turn
   const stateOf = (id: SeatId): SeatState => {
     if (display.winner === id) return 'win'
     const seat = display.seats[id]
@@ -220,7 +222,8 @@ export function ExplodingKittensTable({ seats, humanSeat, view, events, act, bus
       return [
         {
           seat,
-          cards: alive ? backs(id, bits.count, display.drawnId[id]) : [],
+          cards: alive ? backs(id, shared ? Math.min(bits.count, 3) : bits.count, display.drawnId[id]) : [],
+          ...(shared && { status: alive ? bits.count + (bits.count === 1 ? ' card' : ' cards') : 'OUT' }),
           total: display.turn === id ? owedBadge(display.owed) : null,
           state: stateOf(id),
         },
@@ -236,7 +239,8 @@ export function ExplodingKittensTable({ seats, humanSeat, view, events, act, bus
   const hand = display.hand
   // The empty Play column collapses, so a defuse hand can use the width. A raised card still leaves room for Play.
   const room = handLimit ?? Math.max(120, metrics.width - 16)
-  const layout = fittedRow(hand.length, metrics.card.hand, room, 1, 12, 28)
+  const handBox = shared ? (metrics.phone ? { w: 53, h: 72 } : { w: 89, h: 120 }) : metrics.card.hand
+  const layout = fittedRow(hand.length, handBox, room, 1, shared && metrics.phone ? 5 : 12, shared ? 32 : 28)
   const owner = new Map<Title, string>()
   if (raising) {
     for (const title of TITLE_ORDER) {
@@ -273,10 +277,19 @@ export function ExplodingKittensTable({ seats, humanSeat, view, events, act, bus
             aria-label={index === 0 ? 'Top' : index === view.drawCount ? 'Bottom' : `Plant ${index}`}
             onClick={() => send({ type: 'defuse', index })}
           >
-            {index === 0 ? 'Top' : index === view.drawCount ? 'Bottom' : null}
+            {index === 0 ? 'Top' : index === view.drawCount ? 'Bottom' : shared ? index + 1 : null}
           </button>
         ))}
       </div>
+    ) : shared && mine?.kind === 'nope' ? (
+      <ActionBar
+        columns={{ phone: 2, desktop: 2 }}
+        onAction={(id) => send(id === 'nope' ? { type: 'nope' } : { type: 'pass' })}
+        actions={[
+          { id: 'nope', label: 'Nope', primary: true, ariaLabel: 'Nope' },
+          { id: 'pass', label: 'Pass', tone: 'cyan', ariaLabel: 'Pass' },
+        ]}
+      />
     ) : mine?.kind === 'nope' ? (
       <ActionBar
         columns={{ phone: 1, desktop: 1 }}
@@ -302,10 +315,25 @@ export function ExplodingKittensTable({ seats, humanSeat, view, events, act, bus
       />
     )
 
+  // Reserve the actual number of rows of 32px insertion targets, even for the two-seat deck.
+  const columns = Math.max(1, Math.floor((Math.min(metrics.width - 28, 640) + 3) / 35))
+  const rows = mine?.kind === 'defuse' ? Math.ceil((view.drawCount + 1) / columns) : 0
+  const table = shared ? {
+    ...metrics,
+    feltHeight: Math.max(100, rows * 35 + 42),
+    card: {
+      hand: handBox,
+      compact: metrics.phone ? { w: 28, h: 38 } : { w: 49, h: 66 },
+      tray: metrics.phone ? { w: 47, h: 64 } : { w: 74, h: 100 },
+    },
+  } : metrics
+
   return (
+    <MetricsScope metrics={table}>
     <div
       ref={rootRef}
       className="ek"
+      data-room={shared || undefined}
       data-testid="ek-table"
       data-state={display.winner ? 'over' : 'playing'}
       data-busy={String(busy || !settled)}
@@ -379,7 +407,7 @@ export function ExplodingKittensTable({ seats, humanSeat, view, events, act, bus
           </div>
         }
         bottom={
-          <div
+          (!shared || mySeat) && <div
             className="ek-me"
             data-testid={`seat-${humanSeat}`}
             data-alive={display.seats[humanSeat]?.alive === false ? 'false' : 'true'}
@@ -454,8 +482,9 @@ export function ExplodingKittensTable({ seats, humanSeat, view, events, act, bus
             </div>
           </div>
         }
-        controls={controls}
+        controls={shared && !mySeat ? null : controls}
       />
     </div>
+    </MetricsScope>
   )
 }

@@ -524,3 +524,9 @@ a.nc-icon-btn {
 .room-error { position: absolute; z-index: 50; background: #311523; padding: 8px; top: 22%; pointer-events: none; }
 .room-chip[data-testid="spectator-count"] { display: inline-flex; gap: 4px; align-items: center; }
 .room-chip[data-testid="spectator-count"]::before { content: '◉'; }
+
+@media (max-width: 699px) {
+  .room .nc-hud { padding: 8px; row-gap: 6px; }
+  .room-chips { gap: 4px; justify-content: center; }
+  .room-chips .room-chip { padding: 0 5px; letter-spacing: 0; font-size: 14px; }
+}
