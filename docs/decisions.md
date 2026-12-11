@@ -710,3 +710,7 @@ The after shots in `docs/layout-rearchitecture.md` are the same scenes as the be
 ## 2026-12-11 · Flip 7 upgrade
 
 Reject incompatible saves at resume and offer a fresh game. The v1 opening dealer consumed a different random draw, so replaying the old log as v2 could change the result. Preserve the original record and history.
+
+## 2026-12-11 · Room rollout
+
+Keep intermediate deployments closed to production room traffic. The Worker reports availability to the shell. The local verification stack stays enabled.
