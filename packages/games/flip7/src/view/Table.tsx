@@ -278,7 +278,7 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
   }
 
   const myScore = scoreOf(humanSeat)
-  const room = handRoom ?? flip7HandRoom(metrics.width, FLIP7_HAND_PAD * 2)
+  const room = Math.min(handRoom ?? Infinity, flip7HandRoom(metrics.width, FLIP7_HAND_PAD * 2))
   const openScale = flip7OpenScale(metrics.phone)
   const held = display.held
   const flipThree = display.flipThree
