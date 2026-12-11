@@ -1,6 +1,6 @@
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { client, json, testApp } from './client'
 
 interface Card {
@@ -377,10 +377,14 @@ describe('room lobby', () => {
     const done = await stayWait
     expect(done.view).toMatchObject({ stage: 'gameOver' })
 
+    await vi.waitFor(async () => {
+      const history = await json<{ rounds: unknown[] }>(host.get('/api/history?gameId=flip7'))
+      expect(history.rounds).toEqual([expect.objectContaining({ net: 0, roundNo: 1, summary: { settlements: [], roomOutcome: 'Won · 211 points' } })])
+    })
     const after = await usageOf(body.code)
     expect(before).toMatchObject({ saves: 3, setAlarms: 0, deleteAlarms: 1, rowDeletes: 0, requests: 3, actionRecords: 0 })
     expect(after.saves - before.saves).toBe(3)
-    expect(after.setAlarms - before.setAlarms).toBe(2)
+    expect(after.setAlarms - before.setAlarms).toBe(3) // Two decisions and one durable delivery
     expect(after.deleteAlarms - before.deleteAlarms).toBe(1)
     expect(after.rowDeletes).toBe(0)
     expect(after.requests - before.requests).toBe(3)
@@ -390,6 +394,47 @@ describe('room lobby', () => {
     expect(after.handlerMs).toBeGreaterThanOrEqual(after.commandMs)
     expect(after.readMs).toBeGreaterThanOrEqual(0)
     socket.close()
+  })
+
+  it('recovers participant results and directory closure together after a D1 outage', async () => {
+    const host = client()
+    const guest = client()
+    const wallet = await json(host.get('/api/wallet'))
+    await guest.get('/api/wallet')
+    const { code } = await json<Created>(host.post('/api/rooms', { gameId: 'flip7', seats: 2 }))
+    const socket = await connect('nc_player=' + host.playerId(), code)
+    await nextFrame(socket)
+    const joined = nextFrame(socket)
+    const second = await connect('nc_player=' + guest.playerId(), code)
+    await nextFrame(second)
+    await joined
+    const command = async (ws: WebSocket, body: object) => {
+      const result = nextFrame(socket)
+      ws.send(JSON.stringify({ ...body, commandId: crypto.randomUUID() }))
+      return result
+    }
+    await command(socket, { type: 'settings', config: { rig: 'bust' } })
+    const deal = await command(socket, { type: 'deal' })
+    const hit = await command(socket, { type: 'act', seq: deal.seq, action: { type: 'hit' } })
+    await env.DB.prepare('ALTER TABLE room_results RENAME TO offline_results').run()
+    try {
+      const end = await command(second, { type: 'act', seq: hit.seq, action: { type: 'stay' } })
+      expect(end.view?.stage).toBe('roundOver')
+      expect(await command(socket, { type: 'leave' })).toMatchObject({ type: 'closed' })
+      expect(await runInDurableObject(stubFor(code), (_, state) => state.storage.sql.exec('SELECT id FROM pending').toArray().length)).toBe(2)
+    } finally {
+      await env.DB.prepare('ALTER TABLE offline_results RENAME TO room_results').run()
+    }
+    await runDurableObjectAlarm(stubFor(code))
+    for (const member of [host, guest]) {
+      const { rounds } = await json<{ rounds: unknown[] }>(member.get('/api/history'))
+      expect(rounds).toHaveLength(1)
+      expect(JSON.stringify(rounds)).not.toMatch(/hand|rng|draw|seed/)
+    }
+    expect(await json(client().get('/api/history'))).toEqual({ rounds: [] })
+    expect(await json(host.get('/api/wallet'))).toEqual(wallet)
+    expect(await env.DB.prepare('SELECT closed_at FROM room_directory WHERE code=?').bind(code).first('closed_at')).toBeTruthy()
+    expect(await runDurableObjectAlarm(stubFor(code))).toBe(false)
   })
 
   it('answers 404 for a bad code and 400 for a game with no rooms', async () => {

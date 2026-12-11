@@ -440,5 +440,14 @@ export async function history(db: Db, playerId: string, gameId: string | undefin
     .orderBy(desc(schema.rounds.createdAt), desc(schema.rounds.roundNo))
     .limit(limit)
     .all()
-  return rows.map(({ summaryJson, ...r }) => ({ ...r, summary: JSON.parse(summaryJson) as unknown }))
+  const table = schema.roomResults
+  const rooms = await db.select({
+    id: table.id, gameId: table.gameId, sessionId: table.sessionId, roundNo: table.roundNo,
+    summaryJson: table.summaryJson, createdAt: table.createdAt,
+  }).from(table)
+    .where(and(eq(table.playerId, playerId), gameId ? eq(table.gameId, gameId) : undefined))
+    .orderBy(desc(table.createdAt), desc(table.roundNo)).limit(limit).all()
+  return [...rows, ...rooms.map((r) => ({ ...r, net: 0 }))]
+    .sort((a, b) => b.createdAt - a.createdAt || b.roundNo - a.roundNo).slice(0, limit)
+    .map(({ summaryJson, ...r }) => ({ ...r, summary: JSON.parse(summaryJson) as unknown }))
 }

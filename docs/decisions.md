@@ -820,3 +820,6 @@ Keep intermediate deployments closed to production room traffic. The Worker repo
 ## 2026-12-11 · Hide room controls until the Worker allows play
 
 ## 2026-12-11 · Apply the same room availability to Kittens setup
+
+### 2026-12-11 · Keep room results through close
+Store only a public score or outcome for each participant in D1. Use an idempotent delivery queue in the room so a failed D1 write cannot erase a round or strand an open directory entry. Keep history separate from solo action replay and chip accounting.

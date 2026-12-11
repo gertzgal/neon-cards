@@ -43,6 +43,7 @@ import {
   type RoomSeat,
 } from '@neon-cards/room'
 import type { Env } from './env'
+import { RoomResults } from './room-results'
 import { games } from './games'
 
 interface Attachment {
@@ -136,10 +137,13 @@ export class RoomObject implements DurableObject {
     handlerMs: 0,
   }
 
+  private readonly results: RoomResults
+
   constructor(
     private readonly ctx: DurableObjectState,
     private readonly env: Env,
   ) {
+    this.results = new RoomResults(ctx.storage.sql, env.DB)
     this.ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS room (id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL)')
     })
@@ -272,6 +276,7 @@ export class RoomObject implements DurableObject {
   }
 
   private async onAlarm(info?: { isRetry?: boolean }): Promise<void> {
+    if (this.read()?.kind === 'closed' || this.results.pending()) await this.flush()
     const state = this.read()
     if (!state || !isLive(state)) return
     const now = Date.now()
@@ -291,11 +296,13 @@ export class RoomObject implements DurableObject {
     let room = state
     if (plan.turn) room = this.miss(rules, room, now)
     if (plan.quick) room = this.decline(rules, room, now)
+    this.results.enqueue(room)
     room = this.settleHolds(room)
     const saved = { ...room, generation: room.generation + 1 }
     this.save(saved)
     await this.arm(saved)
     this.publish(undefined, room.events)
+    await this.flush()
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
@@ -480,12 +487,14 @@ export class RoomObject implements DurableObject {
   }
 
   private async commit(rules: GameRules, room: LiveRoom, playerId: string, commandId: string, seq: number, events: unknown[]): Promise<void> {
+    if (events.length) this.results.enqueue(room)
     const scheduled = this.schedule(rules, this.settleHolds(room), Date.now())
     const frame = this.liveFor(rules, scheduled, playerId, events, false)
     const saved = remember({ ...scheduled, events }, commandId, playerId, frame, seq)
     this.save(saved)
     await this.arm(saved)
     this.publish(undefined, events)
+    await this.flush()
   }
 
   private schedule(rules: GameRules, room: LiveRoom, now: number): LiveRoom {
@@ -572,7 +581,8 @@ export class RoomObject implements DurableObject {
       await this.ctx.storage.deleteAlarm()
       return
     }
-    const due = earliest(state.deadlines)
+    const gameDue = earliest(state.deadlines)
+    const due = this.results.pending() ? Math.min(gameDue ?? Infinity, Date.now() + 5000) : gameDue
     if (due === null) {
       this.usageMeter.deleteAlarms += 1
       await this.ctx.storage.deleteAlarm()
@@ -706,14 +716,33 @@ export class RoomObject implements DurableObject {
   }
 
   private async closeRoom(code: string): Promise<void> {
-    this.usageMeter.rowDeletes += 1
-    this.ctx.storage.sql.exec('DELETE FROM room')
-    await this.ctx.storage.deleteAlarm()
-    await this.env.DB.prepare('UPDATE room_directory SET closed_at = ? WHERE code = ? AND closed_at IS NULL').bind(Date.now(), code).run()
+    this.save({ kind: 'closed', code })
+    await this.ctx.storage.setAlarm(Date.now() + 5000)
+    await this.flush()
     for (const ws of this.ctx.getWebSockets()) {
       this.send(ws, { type: 'closed' })
       ws.close(1000, 'closed')
     }
+  }
+
+  private async flush(): Promise<void> {
+    const state = this.read()
+    const closing = state?.kind === 'closed'
+    if (!closing && !this.results.pending()) return
+    try {
+      await this.results.deliver(closing ? state.code : undefined)
+    } catch {
+      // The durable queue is still intact. Keep the earlier game alarm if there is one.
+      if (closing) await this.ctx.storage.setAlarm(Date.now() + 5000)
+      else await this.arm(this.read())
+      return
+    }
+    if (closing && !this.results.pending()) {
+      this.usageMeter.rowDeletes += 1
+      this.ctx.storage.sql.exec('DELETE FROM room')
+      await this.ctx.storage.deleteAlarm()
+    } else if (closing) await this.ctx.storage.setAlarm(Date.now() + 5000)
+    else await this.arm(this.read())
   }
 
   private read(): Stored | null {
