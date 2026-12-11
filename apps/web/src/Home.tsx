@@ -1,3 +1,4 @@
+import { useRoomAccess } from './room-access'
 import { useState, type FormEvent } from 'react'
 import { api } from './api'
 import { games } from './games'
@@ -7,6 +8,7 @@ import { Hud } from './shell/Hud'
 const CODE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/
 
 export function Home() {
+  const rooms = useRoomAccess()
   const [code, setCode] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -58,7 +60,7 @@ export function Home() {
             The tables are being set up. Check back soon.
           </p>
         )}
-        <section className="friends">
+        {rooms && <section className="friends">
           <button type="button" className="btn main wide" data-testid="play-with-friends" disabled={pending} onClick={playWithFriends}>
             Play with friends
           </button>
@@ -80,7 +82,7 @@ export function Home() {
               {error}
             </p>
           )}
-        </section>
+        </section>}
       </main>
     </div>
   )

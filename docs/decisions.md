@@ -716,3 +716,79 @@ Gal's proof shots showed the room chips covering the `0/200` pill, no how-to-pla
 Flip 7 and Exploding Kittens had hidden `.nc-seat-name`. Captions are visible on every seat, including the human's own. A human caption is the nickname. A CPU caption is the name `roomSeats` already assigns from the nickname list, plus an 8-bit bot. A covered friend stays a CPU chair and keeps that player's nickname, with the bot, because the chair is being played. The difficulty word stays off the felt. The phone seat puts the caption on its own row so the name is not squeezed into the card column.
 
 The solo bar stays 58px on a phone and 70px on a desktop, which is what the setup sheet clears at 72px. Only a bar that contains the room chips grows onto a second row. The Exploding Kittens caption sits above the hand, in a column, so the name does not push the play reason past the screen edge.
+## A drawn kitten left the Defuse dead (2026-10-15)
+
+Raise-then-Play (`88bcd30`, `b30dc33`) only raises a card on a turn, a Nope, or a gift. A defuse pending is none of those, so a tap on the Defuse did nothing and the rule sentence never appeared. Play, given a raised Defuse, asked `playChoice` as if it were a turn and got "Need a matching pair." The placement control was a 16px tick with no visible label. The guide says to play a Defuse. The table did not. The prompt read as frozen: the kitten was up, the Defuse did not answer, and the slots were a hairline.
+
+The rules are unchanged. A defuse is still `{ type: 'defuse', index }` for every index from 0 through `draw.length`. Play does not pick an index. The Defuse rule sentence stays above the hand for the whole prompt. The Defuse card is `action-card-defuse` and a tap only raises it. `insert-0` reads Top and `insert-<drawCount>` reads Bottom, in one scrolling row tall enough to hit. A rejected playback beat settles onto the server view instead of leaving `data-busy` set and the slots unmounted. `docs/architecture.md` is unchanged.
+## Flip 7 hand scales to the screen (Flip 7, 2026-10-15)
+
+On a phone, four or more number cards ran off the right edge and the score badge was cut off. The opening card was also too big. The straight row that overlaps and then scrolls stays Exploding Kittens' hand. Flip 7 replaces that.
+
+The number row is one straight line. It does not wrap, scroll, fan, or rotate. Opening cards draw at 80% of the shared hand size. As cards are added they scale down, with a small gap, so the row and the score badge stay inside the viewport on phone (390×844) and desktop (1440×900). The room is the player row minus its padding, the gap, and the badge's measured width. Modifiers sit in their own straight row above and scale the same way when they would overflow. The largest realistic line is seven number cards plus modifiers. Ranks stay the neon numerals, sized from the card. The bottom-zone sentence in `docs/architecture.md` now says this.
+
+## A phone left the Defuse off the strip (Quality, 2026-10-15)
+
+`afdfcc0` raises the Defuse and keeps its sentence up, and that card is on screen at 1440×900. At 390×844 the hand is still the scrolling strip, scrolled to the first card. The Defuse is last. Its box was x 768–918, so a tap could not land on it. The bury sentence and Top were on the felt. The rules are unchanged. When the prompt is a defuse, the strip scrolls until that card fits, and it does not move a card that is already inside. `docs/architecture.md` is unchanged.
+## Setup bar quality pass (Quality, 2026-10-15)
+
+Played `b0c1301` on phone and desktop, before `afdfcc0` and `f481485`. The setup card leaves the top bar clickable. Back, the arrow, Escape, and browser back return to the lobby. Play lands on the table, and the first-visit guide opens over it. A still cursor does not open a rule. A Flip 7 number tap leaves no sentence. The phone line "Need a matching pair." still ends on the felt. No new bug, so this pass is the write-up only. The shots are in `docs/quality-report.md` and `docs/quality/setup-*`. [#84](https://github.com/gertzgal/neon-cards/pull/84) was left alone.
+
+## Defuse and hand quality pass (Quality, 2026-10-15)
+
+Played `afdfcc0` and `f481485` on phone and desktop. The phone Defuse was past the strip. [#89](https://github.com/gertzgal/neon-cards/pull/89) (`3bfe4d3`) scrolls it into view. The Flip 7 badge stays on screen through seven numbers, a number tap leaves no sentence, a held Freeze still shows its sentence, and a bust still ends the round. The setup bar stays clickable and Play lands on the table. The write-up and shots are in `docs/quality-report.md` and `docs/quality/defuse-*` and `docs/quality/hand-*`. [#84](https://github.com/gertzgal/neon-cards/pull/84) and [#88](https://github.com/gertzgal/neon-cards/pull/88) were left alone.
+## Hands fit the screen (2026-10-15)
+
+Production defuse placement on a phone (390×844), eight cards in hand and twenty-three slots: the fourth card ran from x=336 to x=486, five of the eight cards passed the right edge, eleven slots sat outside the viewport, and Bottom was at x=638–702. On desktop 1440×900 the old straight row, still 180px wide with a 129.6px step, put three cards of a thirteen-card hand past x=1440 (rights 1479, 1609, and 1738). The bury itself worked. The fail was overflow. The `crowd` rig deals that thirteen-card hand with a kitten on top so the viewport test hits the same bar.
+
+The shared `fit` row is now the hand for Flip 7 and Exploding Kittens. One straight line, no wrap, no fan, no horizontal scroll. Cards scale down, and the gap stays about 12px until tightening it is the only way to stay inside. The empty Play column collapses so a defuse hand can use the width. The slot row flexes inside the control bar, so Top, the ticks, and Bottom all stay on screen. A slot click still buries the kitten.
+
+Flip 7's round score moves off the side of the row. It sits centered above the hand, next to the progress marks, including a one-card hand. The marks shrink only when that is what keeps them on screen. Nothing sits beside the cards, so the row is actually centered. Phone cards stay at 80% of the shared hand. Desktop cards open at 70% of that size (56% of the shared hand). Blackjack keeps its fan. The same viewport check covers it: a hand card, a slot, or a button outside the viewport fails the test on phone and on desktop, including 1920×900. `docs/architecture.md` bottom zone says this.
+
+## Hands-in-view quality pass (Quality, 2026-10-15)
+
+Played `1088a3f` on phone and desktop. One Flip 7 card keeps the score on the card and on the screen. Four or more numbers on a phone, and five on desktop, stay inside and clear of Hit and Stay. A number tap leaves no sentence. A bust still ends the round. A drawn kitten keeps the Defuse, Top, and Bottom on a phone, and burying Top continues the game. A still cursor does not open a rule. "Need a matching pair." still ends on the felt. A four-card blackjack hand stays on screen, the hole stays down, and Hit, Stand, Double, and Split stay reachable. The setup bar stays above the card. No new bug, so this pass is the write-up only. The shots are in `docs/quality-report.md` and `docs/quality/hands-*`. The open multiplayer PRs were left alone.
+
+## Layout check in the verify skill (Platform, 2026-10-18)
+
+`verify-neon-cards` already started the built app and drove it in Chromium at 390×844 and 1440×900. That pass screenshots and checks `data-testid` text. It never measured overlap or clipping, and it never opened 360×640 or 1280×800.
+
+The same skill now has `pnpm verify layout`. It plays three real tables on that stack: an Exploding Kittens defuse (eight cards, twenty-three insert slots), a Flip 7 hand at score 60 (number row, modifier row, seven slot marks, Hit and Stay), and a blackjack hand at 10/20 (player cards, dealer cards, Hit, Stand, Double, Split). Each scene runs at 360×640, 390×844, 1280×800, and 1440×900. A hand card, slot, or action button fails when its box leaves the viewport, a scrolling ancestor clips it, a fit row overlaps its own cards, slot ticks overlap, action buttons overlap, a Flip 7 progress mark overlaps a card or a button, or a click point on an action button or an insert slot hits something else. The progress marks do not take clicks, so a hit test on them lands on the table underneath. A blackjack fan may still overlap itself. The layout browser sets reduced motion so sway does not move boxes during the measure. Evidence is `layout.json` plus one screenshot per viewport and scene.
+
+No second skill. Product layout code stays as it is; the open multiplayer phone-fit PRs own those files. `features/README.md` stays untouched because the rooms PR is editing that index. `features/layout-fit.md` is the map entry, and `SKILL.md` points at it. `docs/architecture.md` is unchanged.
+
+## Shared table fit (Platform, 2026-10-18)
+
+Gal adopted the engine the same day. The paragraph below that describes equal bands, 15×15 slots, and a duplicate-PR or wallet follow-up is the first draft, and it is not the design. The adopted rule and the measurements are in `docs/layout-rearchitecture.md` and in the review entry under this one. `docs/architecture.md` is unchanged. Open PRs #84 and #88–#103 already edit it, and this PR does not replace that contract and does not merge. PR #104 (`4fa0935`) also appends this file, with the `pnpm verify layout` decision. This branch is not rebased onto #104. `docs/decisions.md` is `merge=union`, so the two 2026-10-18 sections can interleave. This entry does not revert theirs.
+
+The layout bug is structural. Eight viewport-exit findings (#40 twice, #61, #73, #77, #86, #89, #95, plus the fail comment on #85) came back after a shared `fit` row existed, because six placers on `main` still pick a card size themselves (`handLayout`, `straightRow`, `fittedRow`, blackjack `layoutHand`, Flip 7's phone and desktop scales, Exploding Kittens' `fittedRow` call and `scrollToCard`). Seven policy PRs wrote those rules (#40, #50, #61, #86, #89, #95, open #103). Five overlap findings (#27, #40, #69, #83, open #102) are a box on screen covering another box. Four "too big for the band" statements overlap classes 1 and 2 and get the same fix. A face-down local hand is one case (open #103), not a second project.
+
+`placeTable` is the only new placer. Viewport and chrome in, frames out. A row is an id, a count, and a role. Scale, gap, minimum card size, fan, and scroll-into-view do not typecheck, which is the #89 failure. Solo and multiplayer call the same function. The prototype fits an 8-card hand and 23 slots, and a 13-card hand and 23 slots, at 360×640, 390×844, 1280×800, and 1440×900. A room-shaped table (three opponent rows, an 8-card local hand, four buttons) fits 360×640 and 390×844, and the local hand is the same box as the solo hand (45×63 at 360, 48×67 at 390). There is no second size constant. Opponent cards come out larger only because those rows have fewer cards. A compact-opponent factor is how #103 started, so this proposal does not add one.
+
+The first prototype killed two ideas, and Gal then killed the replacement. A minimum card width of 28 cannot hold 23 slots in 360px (23×28 = 644), so that draft had no floor and the slots came out 15×15. Chrome taller than the viewport used to drop the hand, and the next draft flattened it to 45×1. Equal bands capped a 720×360 button row at 414×207 and made the score 90px tall on a phone. None of that is the engine now. The adopted rule is in the next entry.
+
+The lint rule flags the six placers on `main` and does not flag the engine. `pnpm lint` applies it to `prototypes/table-fit` only. Widening it onto the games before the placers are deleted fails the build, and this PR does not edit those files. The overlap and clip check is `auditPlacement` in the unit tests. It fails the #85 phone boxes (NOPE right 486, Bottom right 702) and the #95 desktop rights (1479, 1609, 1738), and it fails a HUD chip covering a score when both boxes are inside 390×844. It passes the engine at the four viewports. That is not a second `pnpm verify layout`. #104 already drives the real tables. This gate is the function those tables should call.
+
+Migration waits until the open room PRs merge, and until Gal reviews this build. Do not rewrite those PRs. Then one PR per game deletes that game's placer and calls `placeTable`. #102's chip-on-score is the audit pair. #103's desktop fraction is deleted, not retuned. The fan in Blackjack goes away when that game moves. The duplicate-PR pairs and the wallet copies are not a follow-up from this PR.
+
+## Gal reviewed #105 (Platform, 2026-10-18)
+
+Adopted. Not pending. Not merged.
+
+One `placeTable` places every table, solo and multiplayer, every game. Blackjack's fan becomes a straight row when that game migrates. The screenshots in `docs/layout-rearchitecture.md` are the look. The game still fans. The minimum item size is 32px, one global rule, with no per-game input. A row that cannot fit at that floor wraps onto another line and still does not clip. At 360×640 the 23-slot row is three lines of 45×45, right edge 360. At 390×844 it is two lines of 32×32, right edge 387. At 1280×800 it is one line of 55×55, right edge 1272. At 1440×900 it is one line of 62×62, right edge 1433. A 15×15 slot inside the viewport fails the audit. Buttons and the score take a shorter band than the card rows: at most half the shortest card item, and never under 32px. On the long table that is a 64×32 button and a 128×32 score. The duplicate-PR bot and the wallet refactor are not part of this work. A face-down local hand stays the one-line type note in the spec. The unit input hash includes `prototypes`, so a change to this engine re-runs those tests instead of reusing a pass that never executed them.
+
+## After shots are the real widgets (Platform, 2026-10-19)
+
+The after shots in `docs/layout-rearchitecture.md` are the same scenes as the before shots. The real cards, labels, badges, and buttons sit in the frames `placeTable` returns. The wireframe boxes are gone. The list under Before and after is every change a player would see. The games are still not migrated. Nothing merges.
+
+## 2026-12-11 · Flip 7 upgrade
+
+Reject incompatible saves at resume and offer a fresh game. The v1 opening dealer consumed a different random draw, so replaying the old log as v2 could change the result. Preserve the original record and history.
+
+## 2026-12-11 · Room rollout
+
+Keep intermediate deployments closed to production room traffic. The Worker reports availability to the shell. The local verification stack stays enabled.
+
+## 2026-12-11 · Hide room controls until the Worker allows play
+
+## 2026-12-11 · Apply the same room availability to Kittens setup

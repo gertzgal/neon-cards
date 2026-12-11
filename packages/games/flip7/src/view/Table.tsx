@@ -27,6 +27,7 @@ import {
 import { hasAnyCard, roundValue, type F7Card, type Flip7Action, type Flip7View, type RoundScore } from '../rules'
 import { applyEvent, cardOnTable, displayFromView, type Display, type DisplaySeat } from './display'
 import { ACTION_HINT_MS, feltSentence, flip7Face } from './face'
+import { FLIP7_CARD_GAP, FLIP7_HAND_PAD, flip7HandRoom, flip7OpenScale } from './hand-room'
 import { crown, HitIcon, NextIcon, StayIcon } from './icons'
 import { createJuice } from './juice'
 
@@ -93,6 +94,26 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
   const viewRef = useRef(view)
   const rootRef = useRef<HTMLDivElement>(null)
   const metrics = useTableMetrics()
+  const [handRoom, setHandRoom] = useState<number | null>(null)
+  const spotReady = Boolean(display.seats[humanSeat])
+  useLayoutEffect(() => {
+    if (!spotReady) return
+    const root = rootRef.current
+    if (!root) return
+    const player = root.querySelector('[data-testid="player-spot"]')
+    if (!(player instanceof HTMLElement)) return
+    const measure = () => {
+      if (player.clientWidth < 40) return
+      const style = getComputedStyle(player)
+      const paddingX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
+      const next = flip7HandRoom(player.clientWidth, paddingX)
+      setHandRoom((prev) => (prev === next ? prev : next))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(player)
+    return () => observer.disconnect()
+  }, [spotReady])
   useLayoutEffect(() => {
     viewRef.current = view
   })
@@ -250,6 +271,8 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
   }
 
   const myScore = scoreOf(humanSeat)
+  const room = handRoom ?? flip7HandRoom(metrics.width, FLIP7_HAND_PAD * 2)
+  const openScale = flip7OpenScale(metrics.phone)
   const held = display.held
   const flipThree = display.flipThree
   const pendingCard = mine && mine.kind === 'assign' ? mine.card.id : held?.card.id
@@ -339,31 +362,39 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
             >
               {mySeat && <SeatCaption seat={mySeat} />}
               <div className="f7-extras">
-                <Hand cards={extrasOf(me)} renderer={flip7Face} size="compact" layout="row" testId="you-extras" />
+                <Hand
+                  cards={extrasOf(me)}
+                  renderer={flip7Face}
+                  size="compact"
+                  layout="fit"
+                  gap={FLIP7_CARD_GAP}
+                  maxWidth={Math.max(72, metrics.width - FLIP7_HAND_PAD * 2)}
+                  testId="you-extras"
+                />
               </div>
-              <Slots filled={me.status === 'busted' ? 0 : unique} gold={me.flip7} />
+              <div className="f7-head">
+                <Slots filled={me.status === 'busted' ? 0 : unique} gold={me.flip7} />
+                <ScoreBadge
+                  value={me.status === 'busted' ? 0 : valueOf(me)}
+                  testId="round-value"
+                  tone={me.flip7 ? 'gold' : 'pink'}
+                  state={myState}
+                />
+              </div>
               {hint && (
                 <p className="nc-rule-line" data-testid="card-rule">
                   {hint.text}
                 </p>
               )}
-              <PlayerSpot
-                state={myState}
-                badge={
-                  <ScoreBadge
-                    value={me.status === 'busted' ? 0 : valueOf(me)}
-                    testId="round-value"
-                    tone={me.flip7 ? 'gold' : 'pink'}
-                    state={myState}
-                  />
-                }
-              >
+              <PlayerSpot state={myState}>
                 <Hand
                   cards={cardsOf(humanSeat, me)}
                   renderer={flip7Face}
                   size="hand"
-                  layout="strip"
-                  maxWidth={Math.max(160, metrics.width - (metrics.phone ? 24 : 80))}
+                  layout="fit"
+                  scale={openScale}
+                  gap={FLIP7_CARD_GAP}
+                  maxWidth={room}
                   testId="you-hand"
                   state={myState}
                 />
