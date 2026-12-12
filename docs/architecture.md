@@ -110,6 +110,7 @@ Further rules every game follows:
 - If CPU seats come before the human in turn order, the `POST /api/sessions` response resolves their turns the same way.
 
 ## Game settings
+- When rooms are enabled, Home offers Play with friends. Choosing Flip 7 or Exploding Kittens creates that lobby. Seats, bots and clocks are set there. Joining by code goes straight to the room. The Kittens setup shortcut passes its selected seats and bot level.
 - Settings live in `Config` and travel `POST /api/sessions {gameId, config}` → `definition.parseConfig(config)` → the roster and `setup(config, seats, rng)`. Nothing about seats or difficulty is hard-coded in the request handler.
 - The game declares which settings the shell should show in `rules.meta.settings` (choice lists only, rendered as segmented pixel buttons on a pre-game sheet). Flip 7's are `opponents: 1 | 2 | 3` and `difficulty: easy | medium | hard`. Blackjack has none in v1.
 - The shell remembers the last-used settings per game in localStorage.
