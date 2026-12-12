@@ -1,6 +1,8 @@
 # 1A · Regression baseline
 
-**Draft · 2026-12-12 · [Migration plan](README.md)**
+**In review · 2026-12-12 · [Migration plan](README.md)**
+
+Gal approved the [three Double checks](#required-proof), [recovery behavior](#when-resume-fails), [visual review policy](#browser-review) and [migration gates](#completion-and-handoff). The remaining scope and ticket breakdown are drafts.
 
 A player doubles once, loses the reply and reconnects. They should see the same hand, one payout and one History entry. A rewrite can break that promise while passing tests that share its new decoder, rules or mocks.
 
@@ -20,9 +22,13 @@ Build a set of versioned examples that can challenge both builds with the same i
 | 6 | Read the session again, then repeat the same Double | The resumed view and sequence match the result. The retry returns the original response. |
 | 7 | Read `/api/history?gameId=blackjack` and the wallet again | Exactly one round, net +100, balance 1,350. Separately check one settlement in the Worker ledger. |
 
-Also drop a successful reply **after the server commits**, retry with the original sequence, and verify the same outcome. Reuse the [phone and desktop Double test](../../e2e/blackjack.spec.ts) for the 50-chip wager, 21 and settled bankroll. Verify the result in History through the UI. Deliberately change the observed net to +50 in a test copy. The report must pinpoint the mismatch and the command must fail.
+### Required proof
 
-**First slice is done** when a clean checkout has one documented command that runs the URL check, three fresh runs agree, the altered response fails for the right reason, and the PR links both browser and ledger evidence. This gives 1B a usable first case. It does not establish parity for all games.
+All three checks must pass before isolated HTTP and D1 experiments begin. Link evidence for each in the PR.
+
+1. **Independent API client.** Provide one documented command from a clean checkout. Run the table above three times with fresh identities. In a separate hand, let the server finish a successful Double, discard the response before the client sees it, then retry with the original sequence. Verify the same outcome. In a test copy, change the observed net to +50 and show that the command fails at the correct field.
+2. **Phone and desktop.** Reuse the [Double test](../../e2e/blackjack.spec.ts) for the 50-chip wager and 21. Wait for playback to settle. Check the 1,350 bankroll and open History through the UI. Require a single +100 result on each device.
+3. **D1 ledger.** Use the [Worker test harness](../../apps/worker/test/blackjack.test.ts) to inspect the fresh player's ledger after concurrent submissions and retries. Require exactly the starting credit of 1,250 and one round credit of 100 referencing the matching History round. Keep database access out of the independent client.
 
 ## What we have verified
 
@@ -66,13 +72,31 @@ Each row can reuse existing tests. Record a test or evidence link for each requi
 | Browser experience | None | First visit without guide or pregame shortcuts, settings, sound, keyboard, reduced motion, skip, reconnect, and legal room controls during playback. Check settled views on phone and desktop. Run the four-size layout check. Detect a displaced control. |
 | Developer workflow | None | On a fresh checkout demonstrate install, build, checks, migrations, dev-only game and local verification. Prove disabled rooms, rigs and seed overrides stay unavailable with their flags off. Document a single-scenario rerun and teardown. |
 
-Use [Playwright's existing URL support](../../playwright.config.ts) and [fixture options](../../e2e/fixtures.ts). These tests rely on UI identifiers and some browser storage conventions. Keep settled screenshot comparisons reproducible with fixed fonts, viewport and motion. Mask only recorded sources of ambient variation. Check timing and input availability separately with motion enabled. Retain the [Worker tests](../../apps/worker/test/rooms.test.ts) for controlled alarms, storage inspection and injected failures that external clients cannot prove.
+Retain the [Worker tests](../../apps/worker/test/rooms.test.ts) for controlled alarms, storage inspection and injected failures that external clients cannot prove.
+
+## Browser review
+
+Use [Playwright's existing URL support](../../playwright.config.ts) and [fixture options](../../e2e/fixtures.ts). These tests rely on UI identifiers and some browser storage conventions.
+
+- **Block on behavior and layout.** Fail the affected migration for incorrect interactions, missed timing bounds, unavailable legal controls, unintended overlap or clipping. Check timing and input availability with motion enabled.
+- **Review selected settled states.** Fix fonts, viewport and motion. Wait for the expected state before capturing. Mask only recorded sources of ambient variation. If a selected image changes, attach the reference, candidate and diff to the PR. Record the review outcome and reason before accepting an updated baseline.
+- **Retain animation evidence.** A frame captured mid-flight can help diagnose a failure. Use explicit playback assertions for timing and ordering.
+
+For Double, start with two proposed screenshots per viewport. Capture the dealt hand with Double available and the settled hand with a 1,350 bankroll. Confirm that each state is reproducible on the reference before using it for visual review.
 
 ## When resume fails
 
-**Open for Gal before locking this case.** Should the client retry once automatically or show Retry immediately? Reproduce by dealing a 50-chip hand, reopening the saved game without a rig query, failing only the resume GET and allowing subsequent requests. In a local simulation at `486157a`, [reset](../../apps/web/src/session.ts) started a replacement session. The [session close](../../apps/worker/src/sessions.ts) forfeited 50 chips without a player request. The explicit New game path intentionally forfeits a dealt wager.
+**[Approved behavior](../decisions.md#blackjack-resume-and-effect-regression-gates) · fix pending.** Deal a 50-chip Blackjack hand and reopen the saved game without a rig query. In a local simulation at `486157a`, failing only the resume GET caused [reset](../../apps/web/src/session.ts) to start a replacement session. The [session close](../../apps/worker/src/sessions.ts) forfeited 50 chips without a player request.
 
-**Recommendation.** Keep the saved session ID, attempt one automatic resume retry, then offer Retry and an explicit New game with the stake consequence visible. Require no replacement session or forfeit on a transient failure alone. Keep the existing incompatible-save response separate. Preserve the failure reproduction as a named known issue until a product decision and separate fix land. Do not record silent forfeiture as a required result.
+| Scenario | Required result after the separate fix |
+| --- | --- |
+| First resume GET fails transiently | Keep the saved ID and retry the read once automatically. If it succeeds, restore the same hand and sequence. |
+| Both reads fail transiently | Stop automatic attempts. Offer Retry and New game with the stake consequence visible. No replacement session, wallet change or forfeit. |
+| Player chooses Retry after connectivity returns | Resume the same session. Verify the hand, wallet and History. |
+| Player chooses New game | The existing explicit forfeit applies once to the outstanding stake. |
+| Incompatible save returns 409 | Keep the existing incompatible-save explanation and History. Skip the transient retry path. |
+
+Track the failing reproduction separately until the fix lands. Keep it out of the recorded compatibility expectations. Require the corrected behavior before migrating this recovery path.
 
 ## Performance
 
@@ -89,6 +113,6 @@ For every game, benchmark an ordinary move, a representative long turn with CPUs
 
 ## Completion and handoff
 
-- For each migrated flow, link the reference, fixtures, test command and result in the PR. Run the same checks against the candidate. Keep the full existing suite and report failures, skips and retries separately.
-- A slice can proceed when its corresponding checks are repeatable on the reference and catch their deliberate faults. A candidate must pass those checks before replacing the old path.
-- Close 1A when every matrix row has evidence, the benchmark protocol runs per game, and CI runs the agreed checks with useful failure artifacts. Any unresolved behavior has a named owner and remains outside the affected migration until decided. Update the [phase index](README.md) with the next open decision.
+1. **Start isolated experiments** once the [first slice](#first-slice) meets its completion criteria. The earlier temporary probe alone is insufficient. HTTP and D1 comparisons can then run alongside remaining 1A work.
+2. **Migrate a production flow** only after its checks repeat on the reference and catch their deliberate faults. List every affected flow, including callers of shared code. Run the same checks against the candidate and require them to pass. Apply the [browser review policy](#browser-review). Link the reference, fixtures, commands and results in the PR. Keep the existing suite and report failures, skips and retries separately.
+3. **Close 1A** when every matrix row has evidence, the benchmark protocol runs per game and CI runs the agreed checks with useful failure artifacts. Assign any unresolved behavior to an owner and hold the affected migration until resolved. Update the [phase index](README.md) with the next open decision.

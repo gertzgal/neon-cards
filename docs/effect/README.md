@@ -7,18 +7,18 @@
 - [Architecture](../architecture.md) describes what a change must preserve today. A proposal here changes the contract only when a PR explicitly updates it and records why.
 - [Design B and sequencing](../decisions.md#effect-migration-direction) records Gal's choices. Append dated changes to that log and link the entry they supersede. Keep the previous reasoning readable.
 - Each phase spec holds the current proposal, observable results, open decisions and completion criteria. Edit it as evidence changes. Record the tested revision, how to repeat the check, what failed and the limit of the evidence.
-- If an issue tracks a slice, use it for ownership, blockers and the PR link. Link to the relevant spec heading. A closed issue alone cannot change a game rule or authorize a different baseline.
+- [GitHub Issues](../agents/issue-tracker.md) tracks approved work, ownership, blockers and PRs. Review the spec and breakdown with Gal before filing a phase parent or children. A closed issue alone cannot change a game rule or authorize a different baseline.
 
 ## Where to resume
 
 | Phase | State | Question to settle | Evidence needed |
 | --- | --- | --- | --- |
-| [1A · Regression](1a-regression.md) | Draft | Can an unchanged test detect a different outcome after an internal rewrite? | Start with [one Double](1a-regression.md#first-slice). Expand to the [coverage matrix](1a-regression.md#coverage-matrix) before migrating the respective flows. |
+| [1A · Regression](1a-regression.md) | In review | Can an unchanged test detect a different outcome after an internal rewrite? | Start with [one Double](1a-regression.md#first-slice). Expand to the [coverage matrix](1a-regression.md#coverage-matrix) before migrating the respective flows. |
 | 1B · HTTP and D1 | Open | Which boundary, if any, benefits from replacement? | Run the same solo scenarios against today's Worker and Design B. Change one adapter at a time. Include authentication, failures, saves and room upgrade. |
 | 1C · Rooms | Open | Which room responsibilities can Effect Cluster safely retire? | Compare native Durable Objects, native objects with Design B services and an entity in a separate namespace. Begin with a lost reply after commit, then deadlines and pending results. |
 | Later | Unspecified | How do we move every caller and remove the old paths? | Specify game contracts, server and room lifetimes, React state and playback, tests, tooling, observability, agent examples and rollout in slices. Include rollback and a final inventory of remaining callers. |
 
-**Open product decision** · [Transient failure when reopening a wager](1a-regression.md#when-resume-fails). This affects one recovery scenario. The Double check can proceed independently.
+**Approved, awaiting implementation** · [Recovery after a transient failure](1a-regression.md#when-resume-fails) can proceed separately from the Double check. Follow the [1A gates](1a-regression.md#completion-and-handoff) for experiments and production changes.
 
 ## Evidence for later sessions
 

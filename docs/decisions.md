@@ -889,3 +889,15 @@ Keep one table per match and seat. Render legal choices from the newest private 
 Gal prioritized consistent contracts for agents over the small measured overhead in the [initial workloads](effect/1a-regression.md#performance). Establish repeatable per-game measurements before setting regression limits. Start with [1A, a baseline against the working app](effect/1a-regression.md), so a rewrite cannot silently redefine the expected behavior.
 
 Gal deferred Alchemy to a separate infrastructure project. HTTP, D1 and room adapter choices remain open in the [research plan](effect/README.md). This entry records direction. The current architecture contract still applies.
+
+### Effect planning and GitHub Issues
+
+2026-12-12 · Gal chose [GitHub Issues](agents/issue-tracker.md) for execution and the [default triage labels](agents/triage-labels.md). Keep the evolving specs and decision history in the repo so future sessions can find the reasoning alongside the code. Review a phase and its proposed breakdown with Gal before creating issues. Group the agreed work under a phase parent and use native blockers to show which slices can start.
+
+### Blackjack resume and Effect regression gates
+
+2026-12-12 · Gal approved [one automatic retry](effect/1a-regression.md#when-resume-fails) on a transient Blackjack resume failure, then manual Retry or explicit New game. A network failure alone must never cost a player their stake. The fix is separate from the baseline work.
+
+Gal approved [starting isolated HTTP and D1 comparisons](effect/1a-regression.md#completion-and-handoff) after [all three Double checks](effect/1a-regression.md#required-proof) pass. The client must recover a lost reply, both browser targets must show the correct balance and History, and the ledger must prove a single settlement. Require coverage for each affected flow before production migration and the full matrix before closing 1A. This lets research proceed while other checks are being built.
+
+[Behavior and layout failures](effect/1a-regression.md#browser-review) block migration. Review differences at selected settled states before accepting new baselines because a screenshot taken during playback can vary with timing.
