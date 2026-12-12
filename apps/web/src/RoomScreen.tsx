@@ -119,7 +119,7 @@ function Room({ code }: { code: string }) {
         </main>}
         {live && plugin && (
           <plugin.Table
-            key={[frame.matchId, you, frame.canAct || frame.phase !== 'playing' ? frame.seq : 'watch'].join('/')}
+            key={[frame.matchId, frame.you, frame.backSeat].join('/')}
             seats={frame.seats}
             humanSeat={you ?? ''}
             view={frame.view}

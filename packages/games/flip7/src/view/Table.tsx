@@ -93,7 +93,6 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
     createJuice({ human: humanSeat, before, settleBust: (seat) => flushSync(() => setRevealing((r) => r.filter((s) => s !== seat))) }),
   )
   const [hint, setHint] = useState<{ text: string; until: number | null } | null>(null)
-  const viewRef = useRef(view)
   const rootRef = useRef<HTMLDivElement>(null)
   const metrics = useTableMetrics()
   const roomBar = hudCenter != null
@@ -120,9 +119,6 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
     observer.observe(player)
     return () => observer.disconnect()
   }, [spotReady])
-  useLayoutEffect(() => {
-    viewRef.current = view
-  })
   useEffect(() => {
     if (!hint?.until) return
     const wait = Math.max(0, hint.until - Date.now())
@@ -155,21 +151,23 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
   const playback = usePlayback({ juice, seats, apply })
   const { play } = playback
 
-  const startedId = useRef(events.id)
+  // The first room frame already contains the opening deal. RoundStarted resets the lines.
+  const startedId = useRef(roomBar && events.events[0]?.type === 'RoundStarted' ? null : events.id)
   const [settledId, setSettledId] = useState(events.id)
   useEffect(() => {
     if (startedId.current === events.id) return
     startedId.current = events.id
     const id = events.id
-    void play(events.events).then(() => {
-      setDisplay(displayFromView(viewRef.current))
+    void play(events.events).finally(() => {
+      // Another player may already have sent the next batch. Settle only this one.
+      setDisplay(displayFromView(view))
       setRevealing([])
       setSettledId(id)
     })
-  }, [events, play])
+  }, [events, play, view])
 
   const settled = settledId === events.id && !playback.playing
-  const interactive = settled && !busy
+  const interactive = (roomBar || settled) && !busy
   const mine = interactive && view.pending?.seat === humanSeat ? view.pending : null
   const picking = useMemo(() => (mine && mine.kind !== 'hitOrStay' ? view.legalTargets : []), [mine, view.legalTargets])
   const me = display.seats[humanSeat]
@@ -231,7 +229,7 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
     }
   })
 
-  const acting = playback.playing ? playback.actingSeat : settled ? (view.pending?.seat ?? null) : null
+  const acting = roomBar ? view.pending?.seat : playback.playing ? playback.actingSeat : settled ? (view.pending?.seat ?? null) : null
   const stateOf = (id: SeatId): SeatState => {
     const s = display.seats[id]
     if (!s) return 'idle'
@@ -300,14 +298,15 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
     return () => observer.disconnect()
   }, [roomBar, metrics.width, metrics.height])
 
+  const stage = roomBar ? view.stage : display.stage
   const controls =
-    display.stage === 'roundOver' ? (
+    stage === 'roundOver' ? (
       <div className="nc-actions f7-next" data-testid="action-bar">
         <NeonButton primary testId="action-next" ariaLabel="Next round" disabled={!canOpen || !interactive} onClick={() => send({ type: 'nextRound' })}>
           <NextIcon />
         </NeonButton>
       </div>
-    ) : display.stage === 'gameOver' ? (
+    ) : stage === 'gameOver' ? (
       <div className="f7-crown" data-testid="game-over" data-winner={display.winner ?? ''}>
         <PixelSprite bitmap={crown} color={toneColor[display.winner === humanSeat ? 'gold' : 'cyan']} scale={8} />
       </div>
@@ -331,6 +330,7 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
       data-stage={display.stage}
       data-round={display.round}
       data-busy={String(busy || !settled)}
+      data-animating={String(playback.playing)}
       data-pending={mine?.kind ?? ''}
       data-picking={String(picking.length > 0)}
       data-tiebreak={String(display.tiebreak)}
@@ -423,7 +423,7 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
             </div>
           )
         }
-        controls={roomBar && (!mySeat || (!canOpen && display.stage === 'roundOver')) ? null : controls}
+        controls={roomBar && (!mySeat || (!canOpen && stage === 'roundOver')) ? null : controls}
       />
     </div>
     </MetricsScope>

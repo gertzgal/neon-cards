@@ -874,3 +874,6 @@ The same check found that a See the Future preview kept a card another seat had 
 
 ### 2026-12-12 · Keep the keyboard inside the End room sheet
 A third check found that Tab left the sheet for the guide button behind it, and Enter then opened the guide on top of the question while the turn clock ran. The shared Sheet gains an opt-in `contain`: focus starts on Keep playing, Tab stays in the sheet, the app behind is inert, and focus returns to Leave on close. Only this sheet opts in. The settings and guide sheets keep their current behaviour and could opt in later.
+
+### 2026-12-12 · Play cards and accept room decisions together
+Keep one table per match and seat. Render legal choices from the newest private view while the solo effects queue plays each batch in order. A tap on a room button sends the choice without skipping the card flight. Keep tap-to-skip on the felt. Clear Kittens picks at the next game update so a watcher or a finishing effect cannot erase a new choice. Keep solo timing unchanged.
