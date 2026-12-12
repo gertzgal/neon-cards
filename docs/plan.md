@@ -1,6 +1,6 @@
 # Neon Cards: build plan (full autopilot)
 
-For Effect migration research, regression baselines or adapter choices, start with the [Effect migration plan](effect/README.md).
+For Effect migration research, test rewrites or adapter choices, start with the [Effect migration plan](effect/README.md).
 
 Gal approved full autopilot on 2026-10-11. Agents open small PRs, wait for green CI, self-review against docs, and squash-merge their own PRs with no human in the loop. Never merge red. Never force-push main. Every PR also appends any decision it made to docs/decisions.md.
 
