@@ -237,3 +237,7 @@ Rooms are available when ROOMS_ENABLED=1 or in local DEV_RIG mode. GET /api/room
 - API: each route is tested against a local D1.
 - UI: Playwright runs a full rigged round for each moment (betting, deal, hit, stand, double, split, bust, blackjack, push, dealer blackjack, refill) on phone 390x844 and desktop 1440x900, asserts on DOM state and bankroll, and saves screenshots as CI artifacts.
 - The verify-neon-cards skill documents the exact commands so any agent can prove a change before merging.
+
+### Multiplayer results and delivery
+
+A finished round adds one private History entry per participating human (including a covered owner), before seat transfers. The summary contains only the player's public result. There is no wallet change. Room state and a local SQLite delivery queue are written together. A retry alarm protects the queue until D1 acknowledges the unique result keys and any directory closure. A closed room cannot accept joins during recovery.

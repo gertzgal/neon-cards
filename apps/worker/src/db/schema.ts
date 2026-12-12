@@ -89,3 +89,13 @@ export const roomDirectory = sqliteTable('room_directory', {
   createdAt: integer('created_at').notNull(),
   closedAt: integer('closed_at'),
 })
+
+export const roomResults = sqliteTable('room_results', {
+  id: text('id').primaryKey(),
+  playerId: text('player_id').notNull().references(() => players.id),
+  sessionId: text('session_id').notNull(),
+  gameId: text('game_id').notNull(),
+  roundNo: integer('round_no').notNull(),
+  summaryJson: text('summary_json').notNull(),
+  createdAt: integer('created_at').notNull(),
+}, (t) => [unique().on(t.playerId, t.sessionId, t.roundNo)])

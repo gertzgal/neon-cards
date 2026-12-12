@@ -72,7 +72,8 @@ export function History({ gameId }: { gameId: string | null }) {
 function RoundRow({ round, named }: { round: Round; named: boolean }) {
   const game = findGame(round.gameId)
   const meta = game?.rules.meta
-  const recap = game?.recap?.(round.summary as RoundSummary) ?? null
+  const summary = round.summary as RoundSummary & { roomOutcome?: string }
+  const recap = summary?.roomOutcome ? { outcome: 'Friends · ' + summary.roomOutcome } : game?.recap?.(round.summary as RoundSummary) ?? null
   const chips = meta?.economy === 'chips'
   const tone = round.net > 0 ? 'win' : round.net < 0 ? 'loss' : 'even'
   return (
