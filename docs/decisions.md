@@ -841,3 +841,6 @@ A connected browser already has its player cookie. Reuse it for replacement sock
 
 ### 2026-12-12 · Restore the host's Next Round action
 Between Flip 7 rounds the table's primary action sends Deal for the host. Keep the initial and rematch Deal controls in the lobby. A legacy solo save explicitly offers New game and explains that History remains available.
+
+### 2026-12-12 · Keep the fixed Blackjack table stationary
+The full release layout check twice caught a clipped card after dismissing the first-run guide and hitting to six cards at 390×844. The Blackjack root scrolled sideways by 12px even with hidden overflow. Use clip on that fixed root to prevent programmatic scrolling. This one-line Blackjack change unblocks the platform layout gate without changing hand sizing or the verifier.

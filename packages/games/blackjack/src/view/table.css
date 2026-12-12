@@ -10,7 +10,7 @@
   font-family: var(--bj-font);
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-  overflow: hidden;
+  overflow: clip;
 }
 :where(.bj-root) * { box-sizing: border-box; }
 :where(.bj-root) button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
