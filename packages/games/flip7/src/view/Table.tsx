@@ -14,7 +14,9 @@ import {
   PlayingCard,
   ScoreBadge,
   TableLayout,
+  MetricsScope,
   bitmaps,
+  fitTable,
   toneColor,
   useCountUp,
   usePlayback,
@@ -94,6 +96,10 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
   const viewRef = useRef(view)
   const rootRef = useRef<HTMLDivElement>(null)
   const metrics = useTableMetrics()
+  const roomBar = hudCenter != null
+  const [hudHeight, setHudHeight] = useState(() => (metrics.phone ? (roomBar ? 102 : 58) : roomBar ? 120 : 70))
+  const opponentCount = Math.max(0, seats.length - 1)
+  const fitted = fitTable(metrics, { opponents: opponentCount, hudHeight, room: roomBar })
   const [handRoom, setHandRoom] = useState<number | null>(null)
   const spotReady = Boolean(display.seats[humanSeat])
   useLayoutEffect(() => {
@@ -236,7 +242,8 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
   }
   const scoreOf = (id: SeatId) => display.lastScores?.find((r) => r.seat === id) ?? null
   const cardsOf = (id: SeatId, s: DisplaySeat): CardView<Flip7Face>[] => {
-    const hidden = s.status === 'busted' && !revealing.includes(id)
+    // The local line stays face up through a bust. An opponent line turns down after its BUST stamp.
+    const hidden = id !== humanSeat && s.status === 'busted' && !revealing.includes(id)
     const numbers: CardView<Flip7Face>[] = hidden ? s.numbers.map(faceDown) : s.numbers
     return id === humanSeat ? numbers : [...numbers, ...extrasOf(s)]
   }
@@ -271,7 +278,7 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
   }
 
   const myScore = scoreOf(humanSeat)
-  const room = handRoom ?? flip7HandRoom(metrics.width, FLIP7_HAND_PAD * 2)
+  const room = Math.min(handRoom ?? Infinity, flip7HandRoom(metrics.width, FLIP7_HAND_PAD * 2))
   const openScale = flip7OpenScale(metrics.phone)
   const held = display.held
   const flipThree = display.flipThree
@@ -279,6 +286,13 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
   const unique = me ? uniqueOf(me) : 0
   const myState = stateOf(humanSeat)
   const mySeat = seats.find((seat) => seat.id === humanSeat)
+
+  useLayoutEffect(() => {
+    const hud = rootRef.current?.querySelector('[data-testid="hud"]')
+    if (!hud) return
+    const next = Math.round(hud.getBoundingClientRect().height)
+    setHudHeight((prev) => (prev === next ? prev : next))
+  }, [roomBar, metrics.width, metrics.height])
 
   const controls =
     display.stage === 'roundOver' ? (
@@ -303,6 +317,7 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
     )
 
   return (
+    <MetricsScope metrics={fitted}>
     <div
       ref={rootRef}
       className="f7"
@@ -405,6 +420,7 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
         controls={controls}
       />
     </div>
+    </MetricsScope>
   )
 }
 
