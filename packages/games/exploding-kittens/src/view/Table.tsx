@@ -46,13 +46,9 @@ export function ExplodingKittensTable({ seats, humanSeat, view, events, act, bus
   const [name, setName] = useState<Title | null>(null)
   const [takeId, setTakeId] = useState<string | null>(null)
   const [juice] = useState(() => createJuice(humanSeat))
-  const viewRef = useRef(view)
   const rootRef = useRef<HTMLDivElement>(null)
   const metrics = useTableMetrics()
   const [handLimit, setHandLimit] = useState<number | null>(null)
-  useLayoutEffect(() => {
-    viewRef.current = view
-  })
 
   const apply = useCallback(
     (event: GameEvent) => setDisplay((current) => applyEvent(current, event, humanSeat)),
@@ -61,6 +57,15 @@ export function ExplodingKittensTable({ seats, humanSeat, view, events, act, bus
   const playback = useEkPlayback({ juice, seats, apply })
   const { play } = playback
 
+  // A choice made during playback belongs to the new turn. Presence updates keep the batch id.
+  const [selectionBatch, setSelectionBatch] = useState(events.id)
+  if (selectionBatch !== events.id) {
+    setSelectionBatch(events.id)
+    setSelected([])
+    setTarget(null)
+    setName(null)
+    setTakeId(null)
+  }
   const startedId = useRef(events.id)
   const [settledId, setSettledId] = useState(events.id)
   useEffect(() => {
@@ -69,18 +74,16 @@ export function ExplodingKittensTable({ seats, humanSeat, view, events, act, bus
     const id = events.id
     // A rejected beat used to skip this, leave data-busy set, and hide the insert slots.
     void play(events.events).finally(() => {
-      setDisplay(displayFromView(viewRef.current))
-      setSelected([])
-      setTarget(null)
-      setName(null)
-      setTakeId(null)
+      // Another player may already have sent the next batch. Settle only this one.
+      setDisplay(displayFromView(view))
       setSettledId(id)
     })
-  }, [events, play])
+  }, [events, play, view])
 
+  const shared = hudCenter != null
   const settled = settledId === events.id && !playback.playing
-  const interactive = settled && !busy
-  const pending = settled ? view.pending : null
+  const interactive = (shared || settled) && !busy
+  const pending = shared || settled ? view.pending : null
   const mine = pending && pending.seat === humanSeat ? pending : null
   const raising = mine?.kind === 'turn' || mine?.kind === 'nope' || mine?.kind === 'give' || mine?.kind === 'defuse' ? mine.kind : null
   // The phone strip starts on the left. The Defuse is the last card, so a kitten draw left it off screen.
@@ -203,8 +206,7 @@ export function ExplodingKittensTable({ seats, humanSeat, view, events, act, bus
     return () => observer.disconnect()
   })
 
-  const shared = hudCenter != null
-  const acting = playback.playing ? playback.actingSeat : view.pending?.seat ?? display.turn
+  const acting = shared ? view.pending?.seat : playback.playing ? playback.actingSeat : view.pending?.seat ?? display.turn
   const stateOf = (id: SeatId): SeatState => {
     if (display.winner === id) return 'win'
     const seat = display.seats[id]
@@ -236,7 +238,8 @@ export function ExplodingKittensTable({ seats, humanSeat, view, events, act, bus
     if (raw?.startsWith('seat-')) onSeat(raw.slice('seat-'.length))
   }
 
-  const hand = display.hand
+  // A timed choice must offer the current hand even if the animation is still catching up.
+  const hand = shared && mine ? view.hand : display.hand
   // The empty Play column collapses, so a defuse hand can use the width. A raised card still leaves room for Play.
   const room = handLimit ?? Math.max(120, metrics.width - 16)
   const handBox = shared ? (metrics.phone ? { w: 53, h: 72 } : { w: 89, h: 120 }) : metrics.card.hand
@@ -255,7 +258,7 @@ export function ExplodingKittensTable({ seats, humanSeat, view, events, act, bus
   const focusRule = mine?.kind === 'defuse' ? scenes.defuse.rule : focus?.face ? scenes[focus.face.title].rule : null
   const names = choice?.reason === 'Name a card.' ? choice.names : []
   const kitten = mine?.kind === 'defuse' ? mine.kitten : display.revealed
-  const topDiscard = display.discard.slice(-4)
+  const topDiscard = (shared && selected.length === 5 ? view.discard : display.discard).slice(-4)
   const myState = stateOf(humanSeat)
   const mySeat = seats.find((seat) => seat.id === humanSeat)
   const owed =
@@ -337,6 +340,7 @@ export function ExplodingKittensTable({ seats, humanSeat, view, events, act, bus
       data-testid="ek-table"
       data-state={display.winner ? 'over' : 'playing'}
       data-busy={String(busy || !settled)}
+      data-animating={String(playback.playing)}
       data-pending={mine?.kind ?? ''}
       data-nopes={mine?.kind === 'nope' ? mine.nopes : undefined}
       data-effect={mine?.kind === 'nope' ? mine.effect.type : undefined}

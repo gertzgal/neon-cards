@@ -11,6 +11,7 @@ import {
 } from '@neon-cards/engine'
 import {
   HOST_GRACE_MS,
+  LOBBY_GRACE_MS,
   isQuickWindow,
   applyHolds,
   addSocket,
@@ -369,7 +370,7 @@ export class RoomObject implements DurableObject {
     const lobby = createLobby(body)
     lobby.config = { difficulty: body.difficulty }
     lobby.historyId = crypto.randomUUID()
-    lobby.hostDue = Date.now() + HOST_GRACE_MS
+    lobby.hostDue = Date.now() + LOBBY_GRACE_MS
     this.save(lobby)
     await this.arm(lobby)
     return Response.json(lobbyFrame(lobby, body.hostId))
@@ -643,7 +644,8 @@ export class RoomObject implements DurableObject {
   private withGrace(state: Stored, playerId: string): Stored {
     if (state.kind === 'closed' || playerId !== state.hostId) return state
     const sockets = state.present.find((row) => row.playerId === playerId)?.sockets ?? 0
-    const hostGrace = sockets === 0 ? { dueAt: Date.now() + HOST_GRACE_MS } : null
+    const grace = isLobby(state) ? LOBBY_GRACE_MS : HOST_GRACE_MS
+    const hostGrace = sockets === 0 ? { dueAt: Date.now() + grace } : null
     if (isLobby(state)) return { ...state, hostDue: hostGrace?.dueAt ?? null }
     return { ...state, deadlines: { ...state.deadlines, hostGrace } }
   }

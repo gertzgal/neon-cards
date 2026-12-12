@@ -27,3 +27,4 @@ Preconditions:
 - The code alphabet has no I, O, 0, or 1. A lowercase link is not a room.
 - `?rig=` on the lobby is forwarded only when the worker has `DEV_RIG=1`. Production strips it.
 - I'm back appears after two 30 second misses. The takeover spec waits up to 90 seconds.
+- Take the host offline for 90 seconds in the lobby or 45 seconds after Deal. Returning online should recover the same code and seats without Retry. Staying away closes the room at 120 or 60 seconds respectively.

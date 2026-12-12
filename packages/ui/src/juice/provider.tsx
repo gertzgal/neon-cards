@@ -66,11 +66,21 @@ export function usePlayback(options: PlaybackOptions): Playback {
   const [thinking, setThinking] = useState(false)
   const skipped = useRef(false)
   const queue = useRef<Promise<void>>(Promise.resolve())
+  // A rematch or seat change can unmount the table with more beats queued.
+  const mounted = useRef(true)
+  useLayoutEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      skipped.current = true
+    }
+  }, [])
 
   const play = useCallback(
     (events: GameEvent[]) => {
       const run = async () => {
         await Promise.resolve()
+        if (!mounted.current) return
         skipped.current = false
         kit.resume()
         setPlaying(true)
@@ -107,7 +117,11 @@ export function usePlayback(options: PlaybackOptions): Playback {
 
   useEffect(() => {
     if (!playing) return
-    const onTap = () => skip()
+    const onTap = (event: PointerEvent) => {
+      // Room controls accept the next move without cutting the current card flight short.
+      if (event.target instanceof Element && event.target.closest('[data-testid="room-screen"] button')) return
+      skip()
+    }
     window.addEventListener('pointerdown', onTap, { capture: true })
     return () => window.removeEventListener('pointerdown', onTap, { capture: true })
   }, [playing, skip])
