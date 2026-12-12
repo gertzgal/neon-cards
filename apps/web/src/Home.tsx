@@ -1,34 +1,18 @@
 import { useRoomAccess } from './room-access'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { api } from './api'
 import { games } from './games'
 import { Link, navigate } from './router'
 import { Hud } from './shell/Hud'
+import { Sheet } from './shell/Sheet'
 
 const CODE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/
 
 export function Home() {
   const rooms = useRoomAccess()
   const [code, setCode] = useState('')
-  const [pending, setPending] = useState(false)
+  const [choosing, setChoosing] = useState(false)
   const [error, setError] = useState('')
-
-  const playWithFriends = () => {
-    if (pending) return
-    setPending(true)
-    setError('')
-    void api.createRoom('flip7').then(
-      (created) => {
-        const search = window.location.search
-        window.history.pushState(null, '', `/r/${created.code}${search}`)
-        window.dispatchEvent(new PopStateEvent('popstate'))
-      },
-      (err: unknown) => {
-        setPending(false)
-        setError(err instanceof Error ? err.message : 'Could not open a room')
-      },
-    )
-  }
 
   const join = (event: FormEvent) => {
     event.preventDefault()
@@ -62,9 +46,10 @@ export function Home() {
           </p>
         )}
         {rooms && <section className="friends">
-          <button type="button" className="btn main wide" data-testid="play-with-friends" disabled={pending} onClick={playWithFriends}>
-            Flip 7 with friends
+          <button type="button" className="btn main wide" data-testid="play-with-friends" onClick={() => { setError(''); setChoosing(true) }}>
+            Play with friends
           </button>
+          {choosing && <FriendsPicker onClose={() => setChoosing(false)} />}
           <form className="room-join" onSubmit={join}>
             <input
               data-testid="room-code-input"
@@ -87,5 +72,53 @@ export function Home() {
         </section>}
       </main>
     </div>
+  )
+}
+
+const roomGames = games.filter(({ rules: { definition } }) =>
+  definition.id === 'flip7' || definition.id === 'exploding-kittens',
+)
+
+function FriendsPicker({ onClose }: { onClose(): void }) {
+  const [opening, setOpening] = useState<string | null>(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!opening) return
+    let dismissed = false
+    void api.createRoom(opening).then(
+      ({ code }) => {
+        if (dismissed) return
+        window.history.pushState(null, '', `/r/${code}${window.location.search}`)
+        window.dispatchEvent(new PopStateEvent('popstate'))
+      },
+      () => {
+        if (dismissed) return
+        setOpening(null)
+        setError('Could not open a room. Try again.')
+      },
+    )
+    return () => { dismissed = true }
+  }, [opening])
+
+  return (
+    <Sheet title="Choose a game" testId="friends-picker" contain onClose={onClose}>
+      <div className="friends">
+        {roomGames.map(({ rules: { definition, meta } }, index) => (
+          <button
+            key={definition.id}
+            type="button"
+            className="btn wide"
+            data-autofocus={index === 0 ? '' : undefined}
+            data-testid={`friends-${definition.id}`}
+            disabled={opening !== null}
+            onClick={() => { setError(''); setOpening(definition.id) }}
+          >
+            {opening === definition.id ? 'Opening…' : meta.title}
+          </button>
+        ))}
+        {error && <p role="alert" data-testid="friends-error">{error}</p>}
+      </div>
+    </Sheet>
   )
 }

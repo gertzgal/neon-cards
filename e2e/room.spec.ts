@@ -17,6 +17,7 @@ async function secondPage(browser: Browser, host: Page): Promise<{ page: Page; c
 async function openRoom(page: Page, rig?: string): Promise<string> {
   await page.goto(rig ? `/?rig=${encodeURIComponent(rig)}` : '/')
   await page.getByTestId('play-with-friends').click()
+  await page.getByTestId('friends-flip7').click()
   await expect(page.getByTestId('room-screen')).toBeVisible()
   const code = (await page.getByTestId('room-code').innerText()).trim()
   expect(code).toMatch(CODE)
@@ -98,16 +99,73 @@ test('the home screen keeps Play with friends and Join inside a phone', async ({
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height })
     await page.goto('/')
-    await expect(page.getByTestId('play-with-friends')).toBeVisible()
-    for (const id of ['play-with-friends', 'room-code-input', 'room-join']) {
-      const box = await page.getByTestId(id).boundingBox()
+    const play = page.getByTestId('play-with-friends')
+    await expect(play).toHaveText('Play with friends')
+    await page.evaluate('document.fonts.ready')
+    const checkBounds = async (id: string) => {
+      const button = page.getByTestId(id)
+      const box = await button.boundingBox()
       if (!box) throw new Error(`${id} has no box`)
       expect(box.x, `${id} left at ${width}`).toBeGreaterThanOrEqual(0)
+      expect(box.y, `${id} top at ${width}`).toBeGreaterThanOrEqual(0)
       expect(box.x + box.width, `${id} right at ${width}`).toBeLessThanOrEqual(width)
+      expect(box.y + box.height, `${id} bottom at ${width}`).toBeLessThanOrEqual(height)
+      expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth), `${id} label fits at ${width}`).toBe(true)
     }
-    const label = await page.getByTestId('play-with-friends').evaluate((el) => el.scrollWidth <= el.clientWidth)
-    expect(label, `label fits at ${width}`).toBe(true)
+    for (const id of ['play-with-friends', 'room-code-input', 'room-join']) await checkBounds(id)
+    await play.click()
+    const picker = page.getByTestId('friends-picker')
+    await expect(picker.getByRole('button')).toHaveCount(3) // Close and the two games
+    await expect(picker).not.toContainText('Blackjack')
+    await expect(page.getByTestId('friends-flip7')).toBeFocused()
+    await expect.poll(() => picker.evaluate((sheet) => sheet.getAnimations().length)).toBe(0)
+    for (const id of ['friends-flip7', 'friends-exploding-kittens']) await checkBounds(id)
+    await page.keyboard.press('Escape')
+    await expect(play).toBeFocused()
   }
+})
+
+test('choose Kittens on Home, retry a failed creation and join directly by code', async ({ page, browser }) => {
+  let creates = 0
+  await page.route('**/api/rooms', (route) => {
+    creates++
+    if (creates === 1) return route.fulfill({ status: 503, json: {} })
+    return route.continue()
+  })
+  await page.goto('/')
+  await page.getByTestId('play-with-friends').click()
+  await page.getByTestId('friends-picker-close').click()
+  expect(creates).toBe(0)
+  await page.getByTestId('play-with-friends').click()
+  await page.getByTestId('friends-exploding-kittens').click()
+  await expect(page.getByTestId('friends-picker').getByRole('alert')).toBeVisible()
+  await page.getByTestId('friends-exploding-kittens').click()
+  await expect(page.getByRole('heading', { name: 'Exploding Kittens' })).toBeVisible()
+  expect(creates).toBe(2)
+  for (const id of ['capacity', 'difficulty', 'turnMs', 'quickMs']) await expect(page.getByTestId('room-' + id)).toBeEnabled()
+  const code = await page.getByTestId('room-code').innerText()
+  const guest = await secondPage(browser, page)
+  try {
+    await guest.page.goto('/')
+    await guest.page.getByTestId('room-code-input').fill(code.toLowerCase())
+    await guest.page.getByTestId('room-join').click()
+    await expect(guest.page.getByTestId('room-code')).toHaveText(code)
+    await expect(guest.page.getByTestId('room-screen')).toHaveAttribute('data-you', 's1')
+    await page.getByTestId('room-deal').click()
+    await expect(guest.page.getByTestId('ek-table')).toBeVisible()
+  } finally {
+    await guest.close()
+  }
+})
+
+test('disabled rooms hide both the game picker and Join', async ({ page }) => {
+  await page.route('**/api/room-access', (route) => route.fulfill({ json: { enabled: false } }))
+  const access = page.waitForResponse('**/api/room-access')
+  await page.goto('/')
+  await access
+  await expect(page.getByTestId('play-with-friends')).toHaveCount(0)
+  await expect(page.getByTestId('room-code-input')).toHaveCount(0)
+  await expect(page.getByTestId('game-blackjack')).toBeVisible()
 })
 
 test('between rounds a guest is told to wait for the host, and the bar still fits', async ({ page, browser }) => {

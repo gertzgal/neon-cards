@@ -857,6 +857,10 @@ Leave sat beside Deal and Rematch in the room bar, and one tap by the host close
 ### 2026-12-12 · Tell guests who acts between rounds
 Between rounds and after a match only the host has a button. Everyone else now sees a Waiting for host chip in the slot the turn clock uses, so it adds no new row to the bar.
 
+### 2026-12-12 · Choose a friends game on Home
+
+One Play with friends button opens a choice of Flip 7 or Exploding Kittens. Only choosing a game creates a room. Keep Join by code direct. Keep the shortcut on Kittens setup so someone who already picked the game keeps their seats and bot level. Use the same accessible sheet as End room and ignore late responses after dismissal.
+
 ### 2026-12-12 · Fit the Home friends controls on a phone
 The friends grid sized its column to the one-line button label, 418px wide, so Join sat mostly off a 360px or 390px screen with no scroll. The column now has a zero minimum and the label scales with the viewport. The code box gets a placeholder and the app font.
 
