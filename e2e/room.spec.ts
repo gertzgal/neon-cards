@@ -317,6 +317,9 @@ test('a room table fits 2, 3, and 4 players without overlap', async ({ page }, t
     const problems = await page.evaluate(fitProblems)
     expect(problems, `busted at ${viewport.width}x${viewport.height}\n${problems.join('\n')}`).toEqual([])
   }
+  await expect(page.getByTestId('action-next')).toBeEnabled()
+  await page.getByTestId('action-next').click()
+  await expect(page.getByTestId('flip7-table')).toHaveAttribute('data-round', '2')
 })
 
 test('two missed turns cover the chair, a reload keeps I am back, and the player returns', async ({ page, browser }) => {

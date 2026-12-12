@@ -1,6 +1,6 @@
 import type { GameRules } from '@neon-cards/engine'
 import { parseCode } from '@neon-cards/room'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { schema } from './db'
 import type { AppEnv } from './env'
@@ -115,6 +115,24 @@ export function createApp(games: readonly GameRules[], devGames: readonly GameRu
     await next()
   })
 
+  app.get('/rooms/profile/name', withPlayer, async (c) => {
+    await ensurePlayer(c)
+    const profile = await c.var.db.select().from(schema.players).where(eq(schema.players.id, c.var.playerId)).get()
+    return c.json({ locked: !!profile?.nicknameLocked })
+  })
+
+  app.post('/rooms/profile/name', withPlayer, async (c) => {
+    await ensurePlayer(c)
+    const { name } = await jsonBody(c.req.raw)
+    if (typeof name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9 ]{0,11}$/.test(name.trim())) {
+      throw new ApiError(400, 'Use 1–12 letters, numbers or spaces.')
+    }
+    const updated = await c.var.db.update(schema.players).set({ nickname: name.trim(), nicknameLocked: 1 })
+      .where(and(eq(schema.players.id, c.var.playerId), eq(schema.players.nicknameLocked, 0))).returning().get()
+    if (!updated) throw new ApiError(409, 'You already chose a name.')
+    return c.json({ locked: true })
+  })
+
   app.post('/rooms', withPlayer, async (c) => {
     await ensurePlayer(c)
     const body = await jsonBody(c.req.raw)
@@ -124,6 +142,8 @@ export function createApp(games: readonly GameRules[], devGames: readonly GameRu
     if (!rules) throw new ApiError(404, `unknown game "${gameId}"`)
     const nickname = await nicknameFor(c.var.db, c.var.playerId)
     const span = rules.definition.seats
+    const difficulty = body.difficulty ?? 'medium'
+    if (!['easy', 'medium', 'hard'].includes(String(difficulty)) || typeof difficulty !== 'string') throw new ApiError(400, 'invalid difficulty')
     const requested = body.seats
     const seats =
       requested === undefined ? span.max : typeof requested === 'number' && Number.isInteger(requested) ? requested : NaN
@@ -145,6 +165,7 @@ export function createApp(games: readonly GameRules[], devGames: readonly GameRu
         hostId: c.var.playerId,
         nickname,
         seats,
+        difficulty,
       }),
     })
     if (!opened.ok) throw new Error('room did not open')

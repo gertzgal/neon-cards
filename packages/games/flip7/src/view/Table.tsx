@@ -290,8 +290,14 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
   useLayoutEffect(() => {
     const hud = rootRef.current?.querySelector('[data-testid="hud"]')
     if (!hud) return
-    const next = Math.round(hud.getBoundingClientRect().height)
-    setHudHeight((prev) => (prev === next ? prev : next))
+    const measure = () => {
+      const next = Math.round(hud.getBoundingClientRect().height)
+      setHudHeight((prev) => (prev === next ? prev : next))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(hud)
+    return () => observer.disconnect()
   }, [roomBar, metrics.width, metrics.height])
 
   const controls =
@@ -417,7 +423,7 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
             </div>
           )
         }
-        controls={controls}
+        controls={roomBar && (!mySeat || (!canOpen && display.stage === 'roundOver')) ? null : controls}
       />
     </div>
     </MetricsScope>

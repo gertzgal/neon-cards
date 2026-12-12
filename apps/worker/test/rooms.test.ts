@@ -544,3 +544,47 @@ describe('room lobby', () => {
     expect((await p.post('/api/rooms', { gameId: 'flip7', seats: 9 })).status).toBe(400)
   })
 })
+
+it('accepts one explicit nickname and remembers the actual lobby settings across reconnect', async () => {
+  const host = client()
+  const { code } = await json<Created>(host.post('/api/rooms', { gameId: 'exploding-kittens', seats: 3, difficulty: 'hard' }))
+  expect((await host.post('/api/rooms/profile/name', { name: 'Card Queen' })).status).toBe(200)
+  expect((await host.post('/api/rooms/profile/name', { name: 'Other' })).status).toBe(409)
+  const socket = await connect('nc_player=' + host.playerId(), code)
+  const frame = await nextFrame(socket)
+  expect(frame).toMatchObject({ capacity: 3, difficulty: 'hard', seats: [{ name: 'Card Queen' }] })
+  const update = nextFrame(socket)
+  socket.send(JSON.stringify({ matchId: frame.matchId, type: 'settings', commandId: 'set', config: { turnMs: 60000, quickMs: 10000 } }))
+  expect(await update).toMatchObject({ turnMs: 60000, quickMs: 10000, difficulty: 'hard' })
+  const dealt = nextFrame(socket)
+  socket.send(JSON.stringify({ matchId: frame.matchId, type: 'deal', commandId: 'deal' }))
+  const next = await dealt
+  expect(next.seats).toHaveLength(3)
+  expect(next.seats?.[1]).toMatchObject({ kind: 'cpu', difficulty: 'hard' })
+  expect(next.deadline).toBeGreaterThan(Date.now() + 55000)
+  socket.close()
+})
+
+it('rotates Kittens into an undealt match and rejects commands from the old one', async () => {
+  const host = client()
+  const { code } = await json<Created>(host.post('/api/rooms', { gameId: 'exploding-kittens', seats: 2 }))
+  const socket = await connect('nc_player=' + host.playerId(), code)
+  const original = await nextFrame(socket)
+  const send = (type: string, commandId: string, matchId = original.matchId) => {
+    const answer = nextFrame(socket)
+    socket.send(JSON.stringify({ matchId, commandId, type }))
+    return answer
+  }
+  await send('deal', 'first')
+  await runInDurableObject(stubFor(code), (_, state) => {
+    state.storage.sql.exec("UPDATE room SET body=json_set(body, '$.phase', 'over')")
+  })
+  const ready = await send('rematch', 'rotate')
+  expect(ready).toMatchObject({ phase: 'ready', deadline: null, canAct: false, canOpen: true, you: 's1', view: null })
+  expect(ready.matchId).not.toBe(original.matchId)
+  expect(await send('deal', 'delayed')).toMatchObject({ type: 'rejected', reason: 'seq' })
+  const second = await send('deal', 'start', ready.matchId)
+  expect(second.view?.me).toBe('s1')
+  expect(second.seq).toBeGreaterThan(0)
+  socket.close()
+})

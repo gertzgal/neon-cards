@@ -530,3 +530,26 @@ a.nc-icon-btn {
   .room-chips { gap: 4px; justify-content: center; }
   .room-chips .room-chip { padding: 0 5px; letter-spacing: 0; font-size: 14px; }
 }
+
+.room-lobby h1 { font-size: 32px; margin: 10px 0 16px; }
+.room-lobby p { margin: 12px auto; font-size: 18px; overflow-wrap: anywhere; }
+.room-lobby .nc-icons { width: fit-content; margin: 14px auto; }
+.room-lobby .room-seats li { padding: 7px; font-size: 20px; }
+.room-lobby summary { color: var(--cyan); cursor: pointer; margin: 14px 0; }
+.room-lobby form { display: flex; gap: 6px; justify-content: center; }
+.room-options { display: flex; gap: 6px; justify-content: center; }
+.room-options label { flex: 1; display: grid; gap: 5px; color: var(--dim); }
+.room-options strong { color: white; }
+.room-options select, .room-lobby input {
+  min-width: 0;
+  width: 100%;
+  border-radius: 6px;
+  background: var(--panel);
+  border: 1px solid var(--cyan);
+  color: white;
+  font: inherit;
+  font-size: 16px;
+  padding: 5px;
+  height: 36px;
+}
+.room-lobby input { width: 145px; }

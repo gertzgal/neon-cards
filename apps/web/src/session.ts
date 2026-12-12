@@ -6,7 +6,7 @@ import type { EventBatch, GamePlugin } from '@neon-cards/ui'
 export type SessionState =
   | { status: 'loading' }
   | { status: 'setup' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; message: string; incompatible?: boolean }
   | {
       status: 'playing'
       sessionId: string
@@ -118,7 +118,7 @@ export function useGameSession(plugin: GamePlugin, onWallet: (balance: number) =
     booted.current = true
     const stored = Object.keys(devConfig()).length ? null : localStorage.getItem(storeKey(gameId))
     if (stored) resume(stored).catch((err: unknown) => {
-      if (err instanceof ApiError && err.status === 409) setState({ status: 'error', message: err.message })
+      if (err instanceof ApiError && err.status === 409) setState({ status: 'error', incompatible: true, message: 'This game uses older rules. Start a new game to continue. Your history is saved.' })
       else reset()
     })
   }, [gameId, resume, reset])

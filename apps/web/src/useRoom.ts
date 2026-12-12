@@ -49,6 +49,7 @@ export function useRoom(code: string) {
     let timer = 0
     let failures = 0
     let rigSent = false
+    let identified = false
     const settle = (success = false) => {
       const request = pending.current
       pending.current = null
@@ -71,7 +72,11 @@ export function useRoom(code: string) {
       timer = window.setTimeout(connect, Math.min(200 * 2 ** failures++, 1600))
     }
     function connect() {
-      void api.wallet().then(() => {
+      // The identity cookie survives transport failures. Do not spend host grace
+      // waiting on a second HTTP round trip for each replacement socket.
+      const identity = identified ? Promise.resolve() : api.wallet()
+      void identity.then(() => {
+        identified = true
         if (stopped) return
         const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
         const ws = new WebSocket(proto + '//' + window.location.host + '/api/rooms/' + code + '?errors=frame')
@@ -136,6 +141,7 @@ export function useRoom(code: string) {
   return {
     frame, busy, events, status, error, act,
     retry: () => { setStatus('connecting'); setAttempt((n) => n + 1) },
+    configure: (config: Record<string, unknown>) => send({ type: 'settings', config }),
     deal: () => send({ type: 'deal' }),
     back: () => send({ type: 'back' }),
     rematch: () => send({ type: 'rematch' }),
