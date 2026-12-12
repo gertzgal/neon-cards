@@ -881,3 +881,11 @@ A third check found that Tab left the sheet for the guide button behind it, and 
 
 ### 2026-12-12 · Play cards and accept room decisions together
 Keep one table per match and seat. Render legal choices from the newest private view while the solo effects queue plays each batch in order. A tap on a room button sends the choice without skipping the card flight. Keep tap-to-skip on the felt. Clear Kittens picks at the next game update so a watcher or a finishing effect cannot erase a new choice. Keep solo timing unchanged.
+
+### Effect migration direction
+
+2026-12-12 · Gal chose Design B as the architectural preference for every flow. Public domain operations, including rules, selectors, CPU policies and replay, return Effects with explicit dependencies and expected failures. Internal calculations stay synchronous. The scope includes every game, solo play, rooms, storage, browser interactions, testing and developer tooling. Preserve deterministic replay and versioned data across the change.
+
+Gal prioritized consistent contracts for agents over the small measured overhead in the [initial workloads](effect/1a-regression.md#performance). Establish repeatable per-game measurements before setting regression limits. Start with [1A, a baseline against the working app](effect/1a-regression.md), so a rewrite cannot silently redefine the expected behavior.
+
+Gal deferred Alchemy to a separate infrastructure project. HTTP, D1 and room adapter choices remain open in the [research plan](effect/README.md). This entry records direction. The current architecture contract still applies.
