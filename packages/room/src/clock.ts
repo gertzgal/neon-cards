@@ -1,6 +1,7 @@
 export const TURN_MS = 30_000
 export const QUICK_MS = 5_000
-export const HOST_GRACE_MS = 15_000
+export const LOBBY_GRACE_MS = 120_000
+export const HOST_GRACE_MS = 60_000
 
 export interface TurnDeadline {
   seatId: string

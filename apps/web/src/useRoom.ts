@@ -47,9 +47,12 @@ export function useRoom(code: string) {
   useEffect(() => {
     let stopped = false
     let timer = 0
+    let generation = 0
+    let hiddenAt = 0
     let failures = 0
     let rigSent = false
     let identified = false
+    let joined = false
     const settle = (success = false) => {
       const request = pending.current
       pending.current = null
@@ -58,7 +61,9 @@ export function useRoom(code: string) {
       if (success && request?.leave) navigate({ name: 'home' })
     }
     const end = (reason: Status) => {
+      generation++
       window.clearTimeout(timer)
+      socket.current?.close()
       socket.current = null
       latest.current = null
       setFrame(null)
@@ -67,36 +72,39 @@ export function useRoom(code: string) {
     }
     const retry = () => {
       if (stopped) return
-      if (failures >= 5) return end('offline')
-      end('reconnecting')
-      timer = window.setTimeout(connect, Math.min(200 * 2 ** failures++, 1600))
+      end(failures >= 5 ? 'offline' : 'reconnecting')
+      // Keep trying for an established room even after showing the manual retry.
+      if (failures < 5 || joined) timer = window.setTimeout(connect, Math.min(200 * 2 ** failures++, 4000))
     }
     function connect() {
+      const current = ++generation
       // The identity cookie survives transport failures. Do not spend host grace
       // waiting on a second HTTP round trip for each replacement socket.
       const identity = identified ? Promise.resolve() : api.wallet()
       void identity.then(() => {
+        if (stopped || current !== generation) return
         identified = true
-        if (stopped) return
         const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
         const ws = new WebSocket(proto + '//' + window.location.host + '/api/rooms/' + code + '?errors=frame')
         socket.current = ws
         timer = window.setTimeout(() => {
           if (socket.current !== ws) return
-          ws.close()
           retry()
         }, 2500)
         ws.onmessage = (event) => {
           if (stopped || ws !== socket.current) return
           window.clearTimeout(timer)
           const msg = JSON.parse(String(event.data)) as Wire
-          if (msg.type === 'unavailable') return end(msg.reason)
-          if (msg.type === 'closed') return end('closed')
+          if (msg.type === 'unavailable' || msg.type === 'closed') {
+            stopped = true
+            return end(msg.type === 'closed' ? 'closed' : msg.reason)
+          }
           if (msg.type === 'rejected') {
             if (pending.current?.id === msg.commandId) settle()
             setError(msg.reason === 'hold' ? 'Seat already held.' : msg.reason === 'seq' ? 'The turn changed.' : 'That move is unavailable.')
             return
           }
+          joined = true
           failures = 0
           const previous = latest.current
           latest.current = msg
@@ -118,11 +126,35 @@ export function useRoom(code: string) {
         ws.onclose = () => {
           if (!stopped && socket.current === ws) retry()
         }
-      }, retry)
+      }, () => { if (current === generation) retry() })
     }
+    function offline() {
+      if (!stopped) end('offline')
+    }
+    function resume() {
+      if (stopped) return
+      end('reconnecting')
+      failures = 0
+      connect()
+    }
+    function visibility() {
+      if (document.hidden) {
+        hiddenAt = Date.now()
+        return
+      }
+      // A suspended browser can still report OPEN for a dead socket.
+      if (!latest.current || (hiddenAt && Date.now() - hiddenAt > 2500)) resume()
+      hiddenAt = 0
+    }
+    window.addEventListener('offline', offline)
+    window.addEventListener('online', resume)
+    document.addEventListener('visibilitychange', visibility)
     connect()
     return () => {
       stopped = true
+      window.removeEventListener('offline', offline)
+      window.removeEventListener('online', resume)
+      document.removeEventListener('visibilitychange', visibility)
       window.clearTimeout(timer)
       socket.current?.close()
       socket.current = null

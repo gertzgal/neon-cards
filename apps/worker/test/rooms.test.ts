@@ -567,7 +567,7 @@ describe('room lobby', () => {
     const host = client()
     const { code } = await json<Created>(host.post('/api/rooms', { gameId: 'flip7' }))
     const alarm = () => runInDurableObject(stubFor(code), (_, state) => state.storage.getAlarm())
-    expect(await alarm()).toBeGreaterThan(Date.now())
+    expect(await alarm()).toBeGreaterThan(Date.now() + 119_000)
     const cookie = 'nc_player=' + host.playerId()
     const first = await connect(cookie, code)
     await nextFrame(first)
@@ -578,17 +578,34 @@ describe('room lobby', () => {
     await seen
     expect(await alarm()).toBeNull()
     second.close()
-    await vi.waitFor(async () => expect(await alarm()).toBeGreaterThan(Date.now()))
+    await vi.waitFor(async () => expect(await alarm()).toBeGreaterThan(Date.now() + 119_000))
+    expect(await alarm()).toBeLessThanOrEqual(Date.now() + 120_000)
     const back = await connect(cookie, code)
     await nextFrame(back)
     expect(await alarm()).toBeNull()
     back.close()
-    await vi.waitFor(async () => expect(await alarm()).toBeGreaterThan(Date.now()))
+    await vi.waitFor(async () => expect(await alarm()).toBeGreaterThan(Date.now() + 119_000))
     await runInDurableObject(stubFor(code), (_, state) => {
       state.storage.sql.exec("UPDATE room SET body=json_set(body, '$.hostDue', 1)")
     })
     await runDurableObjectAlarm(stubFor(code))
     expect(await env.DB.prepare('SELECT closed_at FROM room_directory WHERE code=?').bind(code).first('closed_at')).toBeTruthy()
+  })
+
+  it('gives a disconnected host one minute after the deal and cancels it on return', async () => {
+    const { code, socket, cookie } = await dealtHost()
+    const due = () => runInDurableObject(stubFor(code), (_, state) =>
+      state.storage.sql.exec<{ due: number | null }>(
+        "SELECT json_extract(body, '$.deadlines.hostGrace.dueAt') AS due FROM room WHERE id = 1",
+      ).toArray()[0]?.due,
+    )
+    socket.close()
+    await vi.waitFor(async () => expect(await due()).toBeGreaterThan(Date.now() + 59_000))
+    expect(await due()).toBeLessThanOrEqual(Date.now() + 60_000)
+    const back = await connect(cookie, code)
+    await nextFrame(back)
+    expect(await due()).toBeNull()
+    back.close()
   })
 
   it('rejects malformed input, stale matches and a move after its deadline', async () => {

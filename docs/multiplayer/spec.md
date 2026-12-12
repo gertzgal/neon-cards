@@ -87,7 +87,7 @@ These are confirmed, or they are calls this spec makes on top of the confirmed l
 - Confirmed. D1 stays the system of record for players and history.
 - Confirmed. Polling and peer-to-peer are rejected. See the section below.
 - Confirmed. The planning wall is 100,000 Durable Object rows written per day, about 330 four-player games a day at 2 rows per action. Mitigation is one log row per action and a snapshot per round. The open CPU risk is specified under free-tier cost.
-- This spec. Host grace is 15 seconds, stored as `dueAt`. A dropped host socket waits. An explicit host leave closes immediately. A refresh is not a leave. There is still no host migration.
+- This spec. Host grace is two minutes before the first deal and one minute from the first deal onward, stored as `dueAt`. A dropped host socket waits. An explicit host leave closes immediately. A refresh is not a leave. There is still no host migration.
 - This spec. `GameDefinition.opening` is the only way a round starts. `toAct` is null between rounds.
 - This spec. `seatsFor` is deleted. One roster builder serves solo and rooms.
 - This spec. The code alphabet is `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`. The worker returns 429 after 10 failed joins in a minute for that player.
@@ -133,9 +133,9 @@ Deal. One host press. If the room is in the lobby, the object builds the seat li
 
 Play. A human whose chair is `toAct` sends `act` with `seq` and `commandId`. The object checks the chair, runs `act` from `packages/engine/src/match.ts`, plays CPUs, writes one step, and fans out redacted frames. The table plays one `EventBatch`, as it does today.
 
-Disconnect. A socket close decrements that player's count. The match and the turn clock stay. A non-host at zero sockets is a drop. The host at zero arms the 15 second grace.
+Disconnect. A socket close decrements that player's count. The match and the turn clock stay. A non-host at zero sockets is a drop. The host at zero arms the appropriate host grace without pausing play.
 
-Reconnect. A new socket for the same `PlayerId` increments the count and clears host grace if this is the host. The object sends one frame with `snap: true` and no event backlog, matching today's `GET /api/sessions/:id`.
+Reconnect. The page retries failed transports with capped backoff and reconnects on network or tab return. A definitive server refusal stops retries. A new socket for the same `PlayerId` increments the count and clears host grace if this is the host. The object sends one frame with `snap: true` and no event backlog, matching today's `GET /api/sessions/:id`.
 
 Takeover. The first missed turn plays `autoAct` at the room difficulty while the chair is still human, then stores misses as 1. An action the player sends returns misses to 0. A second missed turn in a row flips the chair to `cpu` with `away` set, then `continueMatch`. The name caption stays the nickname. The bot mark appears. `difficulty` is omitted on the display seat.
 
@@ -334,7 +334,7 @@ Act on, and what changed.
 
 - One opener. `opening()`, `toAct` null between rounds, `applyOpening`, table `canOpen` false in a room, shell `deal`, server action is `opening()`.
 - One roster. Chairs on lobby and live, clamp into `seats.min` and `seats.max`, no stacked `opponents`, solo rotates by `seed % length`, room first deal does not, rematch rotates left by one, rig `you` maps to the human id, `sit` carries `seatId`.
-- Failure and cheat safety. Redacted frames in the retry log for the life of the match, generation counter, no await before commit, D1 after ack, rig strip, server seeds, separate deadlines, presence refcount, 15 second host grace, 10 failed joins per minute.
+- Failure and cheat safety. Redacted frames in the retry log for the life of the match, generation counter, no await before commit, D1 after ack, rig strip, server seeds, separate deadlines, presence refcount, phase-specific host grace, 10 failed joins per minute.
 - Takeover and replay. Miss 1 is `autoAct` while human. Miss 2 flips to `cpu` with `away` before `continueMatch`. `ActionRecord.kind`. New `historyId` per match. Display seat omits `difficulty`. Engine seat keeps it. Compact only after D1 ack. Delete object storage on close.
 - Plan and measurement. No `Room` solo variant. Blackjack stays solo. Exploding Kittens stays unregistered. The PR1 bridge dies in PR2. 330 is an illustration. A local CPU sample does not decide the free-plan cap.
 
