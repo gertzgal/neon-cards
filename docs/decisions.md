@@ -666,6 +666,14 @@ Host grace is 15 seconds from the moment the host's socket count hits 0. An expl
 ## Rematch waits for Deal (2026-10-15)
 
 The first cut of `rematch` also called `applyOpening`. The spec leaves the new match undealt. `rematch` now stops after `startMatch`. The host uses Deal for the opening, the same command as the lobby.
+
+## The shell plays a room (2026-10-15)
+
+Play with friends posts `flip7` and opens `/r/:code`. The code on the screen is the same 4 characters. Join is that link, or the code typed once on the home screen. The nickname is the one the server locked. The shell does not ask again.
+
+Deal, I'm back, Leave, Rematch, and Take seat are shell controls. `spectator-count` is `eyes`, and it sits outside the table. The table is passed `canOpen` false so a ready Flip 7 does not deal itself. `?rig=` is sent as lobby settings and only sticks when `DEV_RIG` is `1`.
+
+The live frame gains `backSeat`. The spec's display seat already drops `difficulty` for a covered friend, and that is not enough for the covered player to know the chair is theirs. `backSeat` is that seat id, or null.
 ## A drawn kitten left the Defuse dead (2026-10-15)
 
 Raise-then-Play (`88bcd30`, `b30dc33`) only raises a card on a turn, a Nope, or a gift. A defuse pending is none of those, so a tap on the Defuse did nothing and the rule sentence never appeared. Play, given a raised Defuse, asked `playChoice` as if it were a turn and got "Need a matching pair." The placement control was a 16px tick with no visible label. The guide says to play a Defuse. The table did not. The prompt read as frozen: the kitten was up, the Defuse did not answer, and the slots were a hairline.
@@ -738,3 +746,5 @@ Reject incompatible saves at resume and offer a fresh game. The v1 opening deale
 ## 2026-12-11 · Room rollout
 
 Keep intermediate deployments closed to production room traffic. The Worker reports availability to the shell. The local verification stack stays enabled.
+
+## 2026-12-11 · Hide room controls until the Worker allows play
