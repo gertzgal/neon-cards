@@ -137,7 +137,7 @@ Disconnect. A socket close decrements that player's count. The match and the tur
 
 Reconnect. A new socket for the same `PlayerId` increments the count and clears host grace if this is the host. The object sends one frame with `snap: true` and no event backlog, matching today's `GET /api/sessions/:id`.
 
-Takeover. The first missed turn plays `autoAct` at the room difficulty while the chair is still human, then stores misses as 1. The second missed turn flips the chair to `cpu` with `away` set, then `continueMatch`. The name caption stays the nickname. The bot mark appears. `difficulty` is omitted on the display seat.
+Takeover. The first missed turn plays `autoAct` at the room difficulty while the chair is still human, then stores misses as 1. An action the player sends returns misses to 0. A second missed turn in a row flips the chair to `cpu` with `away` set, then `continueMatch`. The name caption stays the nickname. The bot mark appears. `difficulty` is omitted on the display seat.
 
 I am back. `back` is legal only for the player in `chair.away`, including mid-hand. The chair becomes human, misses return to 0, and if they are `toAct` the next deadline is a human turn.
 

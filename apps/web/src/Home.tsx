@@ -69,6 +69,7 @@ export function Home() {
             <input
               data-testid="room-code-input"
               aria-label="Room code"
+              placeholder="Code"
               maxLength={4}
               value={code}
               autoCapitalize="characters"

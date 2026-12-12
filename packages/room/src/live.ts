@@ -67,6 +67,23 @@ export function displaySeats(chairs: readonly LiveChair[]): LiveFrame['seats'] {
   })
 }
 
+/**
+ * A face-down card that another seat received has no public identity. Its real id would let a client
+ * that once saw the face (a peek, a card it gave away) follow that card through a shuffle.
+ * The seat that received the card keeps the real id, because its own hand shows it.
+ */
+export function maskHidden(events: unknown, seat: string, seq: number): unknown {
+  if (!Array.isArray(events)) return events
+  return events.map((event: unknown, index) => {
+    if (typeof event !== 'object' || event === null) return event
+    const { card, seat: owner } = event as { card?: unknown; seat?: unknown }
+    if (typeof card !== 'object' || card === null || owner === seat) return event
+    const hidden = card as { id?: unknown; face?: unknown }
+    if (hidden.face !== null || typeof hidden.id !== 'string') return event
+    return { ...event, card: { ...card, id: `hidden-${seq}-${index}` } }
+  })
+}
+
 export function liveFrame(input: {
   room: LiveRoom
   playerId: string
