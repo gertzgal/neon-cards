@@ -7,6 +7,7 @@ export {
   isLive,
   leaveLive,
   liveFrame,
+  maskHidden,
   watchLive,
   type EngineMatch,
   type LiveRoom,

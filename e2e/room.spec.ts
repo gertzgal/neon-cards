@@ -48,6 +48,8 @@ test('a room plays Flip 7, a watcher takes a seat, and rematch rotates', async (
   await expect(page.getByTestId('game-over')).toBeVisible({ timeout: 45_000 })
   await expect(guest.page.getByTestId('room-screen')).toHaveAttribute('data-you', 's1')
   await expect(guest.page.getByTestId('spectator-count')).toHaveText('0')
+  await expect(guest.page.getByTestId('room-waiting')).toHaveText(/waiting for host/i)
+  await expect(page.getByTestId('room-waiting')).toHaveCount(0)
 
   await page.getByTestId('room-rematch').click()
   await expect(page.getByTestId('room-screen')).toHaveAttribute('data-you', 's3')
@@ -65,8 +67,86 @@ test('the host leaving closes the room for someone who joined with the code', as
   await guest.page.getByTestId('room-code-input').fill(code)
   await guest.page.getByTestId('room-join').click()
   await expect(guest.page.getByTestId('nickname')).toBeVisible()
+  // One tap must not end the room for everyone.
   await page.getByTestId('room-leave').click()
+  await expect(page.getByTestId('room-end')).toBeVisible()
+  await page.getByTestId('room-end-cancel').click()
+  await expect(page.getByTestId('room-end')).toHaveCount(0)
+  await expect(page.getByTestId('room-deal')).toBeEnabled()
+  await expect(guest.page.getByTestId('room-closed')).toHaveCount(0)
+  await page.getByTestId('room-leave').click()
+  await page.getByTestId('room-end-confirm').click()
   await expect(guest.page.getByTestId('room-closed')).toBeVisible()
+  await guest.close()
+})
+
+test('a guest leaves with one tap and the room stays open', async ({ page, browser }) => {
+  const code = await openRoom(page)
+  const guest = await secondPage(browser, page)
+  await guest.page.goto(`/r/${code}`)
+  await expect(page.getByTestId('room-seats').locator('li')).toHaveCount(2)
+  await guest.page.getByTestId('room-leave').click()
+  await expect(guest.page.getByTestId('room-end')).toHaveCount(0)
+  await expect(guest.page.getByTestId('app-title')).toBeVisible()
+  await expect(page.getByTestId('room-seats').locator('li')).toHaveCount(1)
+  await expect(page.getByTestId('room-deal')).toBeEnabled()
+  await guest.close()
+})
+
+test('the home screen keeps Play with friends and Join inside a phone', async ({ page }, info) => {
+  const sizes = info.project.name === 'phone' ? [[360, 640], [390, 844]] as const : [[1280, 800], [1440, 900]] as const
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/')
+    await expect(page.getByTestId('play-with-friends')).toBeVisible()
+    for (const id of ['play-with-friends', 'room-code-input', 'room-join']) {
+      const box = await page.getByTestId(id).boundingBox()
+      if (!box) throw new Error(`${id} has no box`)
+      expect(box.x, `${id} left at ${width}`).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width, `${id} right at ${width}`).toBeLessThanOrEqual(width)
+    }
+    const label = await page.getByTestId('play-with-friends').evaluate((el) => el.scrollWidth <= el.clientWidth)
+    expect(label, `label fits at ${width}`).toBe(true)
+  }
+})
+
+test('between rounds a guest is told to wait for the host, and the bar still fits', async ({ page, browser }) => {
+  test.setTimeout(120_000)
+  const code = await openRoom(page, 'bust')
+  const guest = await secondPage(browser, page)
+  await guest.page.goto(`/r/${code}`)
+  await expect(page.getByTestId('room-seats').locator('li')).toHaveCount(2)
+  await page.getByTestId('room-deal').click()
+  await expect(page.getByTestId('flip7-table')).toHaveAttribute('data-pending', 'hitOrStay', { timeout: 20_000 })
+  await settled(page)
+  await expect(guest.page.getByTestId('room-waiting')).toHaveCount(0)
+  await page.getByTestId('action-hit').click()
+  await settled(guest.page)
+  await guest.page.getByTestId('action-hit').click()
+  await expect(guest.page.getByTestId('flip7-table')).toHaveAttribute('data-stage', 'roundOver', { timeout: 60_000 })
+  await settled(guest.page)
+  await expect(guest.page.getByTestId('room-waiting')).toHaveText(/waiting for host/i)
+  await expect(page.getByTestId('room-waiting')).toHaveCount(0)
+  const width = guest.page.viewportSize()?.width ?? 0
+  const boxes = await guest.page.getByTestId('room-bar').locator('.room-chip').evaluateAll((chips) =>
+    chips.map((chip) => {
+      const box = chip.getBoundingClientRect()
+      return { x: box.x, y: box.y, right: box.right, bottom: box.bottom }
+    }),
+  )
+  for (const [i, box] of boxes.entries()) {
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.right).toBeLessThanOrEqual(width)
+    for (const other of boxes.slice(i + 1)) {
+      const overlap = Math.min(box.right, other.right) - Math.max(box.x, other.x) > 1 && Math.min(box.bottom, other.bottom) - Math.max(box.y, other.y) > 1
+      expect(overlap).toBe(false)
+    }
+  }
+  // The host deals from the table and the cue goes away.
+  await settled(page)
+  await page.getByTestId('action-next').click()
+  await expect(guest.page.getByTestId('flip7-table')).toHaveAttribute('data-stage', 'playing', { timeout: 20_000 })
+  await expect(guest.page.getByTestId('room-waiting')).toHaveCount(0)
   await guest.close()
 })
 

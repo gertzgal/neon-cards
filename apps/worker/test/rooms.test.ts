@@ -249,6 +249,96 @@ describe('room lobby', () => {
     dealt.socket.close()
   })
 
+  it('a move the player makes clears an earlier miss, so one more timeout does not hand the chair to a CPU', async () => {
+    const dealt = await dealtHost()
+    const chair = () =>
+      runInDurableObject(stubFor(dealt.code), (_instance: unknown, state) => {
+        const rows = state.storage.sql.exec<{ body: string }>('SELECT body FROM room WHERE id = 1').toArray()
+        const room = JSON.parse(rows[0]?.body ?? '{}') as { chairs: { seatId: string; kind: string; misses?: number }[] }
+        return room.chairs.find((item) => item.seatId === 's0')
+      })
+    // The host's next decision. A round that ended is dealt again first.
+    const myTurn = async (frame: RoomFrame): Promise<RoomFrame> => {
+      let live = frame
+      for (let i = 0; i < 6 && !live.canAct; i++) {
+        const next = nextFrame(dealt.socket)
+        dealt.socket.send(JSON.stringify({ matchId: matches.get(dealt.socket), type: 'deal', commandId: crypto.randomUUID() }))
+        live = await next
+      }
+      expect(live.canAct).toBe(true)
+      return live
+    }
+    const timeOut = async (): Promise<RoomFrame> => {
+      await rewriteDeadlines(dealt.code, { turn: true, grace: false })
+      const played = nextFrame(dealt.socket)
+      expect(await runDurableObjectAlarm(stubFor(dealt.code))).toBe(true)
+      return played
+    }
+
+    const missed = await timeOut()
+    expect(await chair()).toMatchObject({ kind: 'human', misses: 1 })
+
+    const turn = await myTurn(missed)
+    const acted = nextFrame(dealt.socket)
+    // The seed is random, so the decision may be a target pick instead of hit or stay.
+    const view = turn.view as { pending?: { kind?: string; card?: { id: string } }; legalTargets?: string[] }
+    const to = view.legalTargets?.[0]
+    const kind = view.pending?.kind
+    const action = kind === 'hitOrStay' ? { type: 'hit' } : kind === 'assign' ? { type: 'assign', cardId: view.pending?.card?.id, to } : { type: kind, to }
+    dealt.socket.send(JSON.stringify({ matchId: matches.get(dealt.socket), type: 'act', commandId: 'mine', seq: turn.seq, action }))
+    const after = await acted
+    expect(after.type).toBe('live')
+    expect(await chair()).toMatchObject({ kind: 'human', misses: 0 })
+
+    await myTurn(after)
+    const again = await timeOut()
+    expect(again).toMatchObject({ type: 'live', you: 's0' })
+    expect(await chair()).toMatchObject({ kind: 'human', misses: 1 })
+    dealt.socket.close()
+  })
+
+  it('a card another player draws face down reaches the table without its real id', async () => {
+    const host = client()
+    const created = await host.post('/api/rooms', { gameId: 'exploding-kittens', seats: 2 })
+    const body = await json<Created>(created)
+    const hostSocket = await connect(`nc_player=${host.playerId()}`, body.code)
+    const guest = client()
+    await guest.post('/api/sessions', { gameId: 'blackjack', config: {} })
+    const hostSawGuest = nextFrame(hostSocket)
+    const guestSocket = await connect(`nc_player=${guest.playerId()}`, body.code)
+    await nextFrame(guestSocket)
+    await hostSawGuest
+    const dealt = nextFrame(hostSocket)
+    const guestDealt = nextFrame(guestSocket)
+    hostSocket.send(JSON.stringify({ matchId: matches.get(hostSocket), type: 'deal', commandId: 'd1' }))
+    const opening = await dealt
+    await guestDealt
+    // A kitten on top would be a public DrewKitten. Put an ordinary card there.
+    const top = await runInDurableObject(stubFor(body.code), (_instance: unknown, state) => {
+      const rows = state.storage.sql.exec<{ body: string }>('SELECT body FROM room WHERE id = 1').toArray()
+      const room = JSON.parse(rows[0]?.body ?? '{}') as { match: { state: { draw: (Card & { id: string })[] } } }
+      const draw = room.match.state.draw
+      const index = draw.findIndex((card) => card.face.title !== 'kitten')
+      const [card] = draw.splice(index, 1)
+      if (!card) throw new Error('no ordinary card')
+      draw.unshift(card)
+      state.storage.sql.exec('INSERT OR REPLACE INTO room (id, body) VALUES (1, ?)', JSON.stringify(room))
+      return card.id
+    })
+    type Drew = { type: string; seat?: string; card?: { id: string; face: unknown } | null }
+    const drewIn = (frame: RoomFrame) => ((frame as { events?: Drew[] }).events ?? []).find((event) => event.type === 'Drew')
+    const hostDrew = nextFrame(hostSocket)
+    const guestSaw = nextFrame(guestSocket)
+    hostSocket.send(JSON.stringify({ matchId: matches.get(hostSocket), type: 'act', commandId: 'draw', seq: opening.seq, action: { type: 'draw' } }))
+    expect(drewIn(await hostDrew)).toMatchObject({ seat: 's0', card: { id: top, face: null } })
+    const seen = drewIn(await guestSaw)
+    expect(seen).toMatchObject({ seat: 's0', card: { face: null } })
+    expect(seen?.card?.id).not.toBe(top)
+    expect(seen?.card?.id).toMatch(/^hidden-/)
+    hostSocket.close()
+    guestSocket.close()
+  })
+
   it('a watcher counts as an eye, holds a CPU seat, and rematch rotates the host', async () => {
     const dealt = await dealtHost()
     const watcher = client()

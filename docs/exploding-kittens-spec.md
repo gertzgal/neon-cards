@@ -401,7 +401,7 @@ The game does not emit `{ type: 'turn' }`. The engine does, before each CPU acti
 
 Never in an event, and never in a view for a seat who does not own it: the `draw` array, a defuse `index` field, `plantedIndex`, another seat's `knownTop`, an unrevealed hand (ids or faces), and the title of a card moved by `Gave` or `Stole`.
 
-Faces the event table already lists are public and are not a leak: `DrewKitten`, `Defused` (the defuse and the kitten), `Exploded` (the dead hand), `Asked` when `hit` is true, `Played`, `Noped`, `Took`. A face-down `Drew` carries the card id and `face: null`. That id is not a face. After a card has been public, a later face-down `Drew` of the same id does not repeat the face.
+Faces the event table already lists are public and are not a leak: `DrewKitten`, `Defused` (the defuse and the kitten), `Exploded` (the dead hand), `Asked` when `hit` is true, `Played`, `Noped`, `Took`. A face-down `Drew` carries the card id and `face: null`. That id is not a face. In a room the id is still private to the seat that drew: the room replaces it with a placeholder in every other socket's frame, because a player who once saw that card's face could follow the id through a shuffle. After a card has been public, a later face-down `Drew` of the same id does not repeat the face.
 
 Two CPU defuses that differ only in `index` produce equal events and equal `view(state, human)`, and unequal `draw` arrays. The index survives on the action record, so `replay` rebuilds the same `draw`.
 

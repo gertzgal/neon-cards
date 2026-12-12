@@ -4,6 +4,7 @@ import { findGame } from './games'
 import { navigate } from './router'
 import { RoomSetup } from './RoomSetup'
 import { HudIcons } from './shell/Hud'
+import { Sheet } from './shell/Sheet'
 import { useRoom, messages } from './useRoom'
 
 function Countdown({ frame }: { frame: LiveFrame }) {
@@ -26,6 +27,7 @@ export function RoomScreen({ code }: { code: string }) {
 function Room({ code }: { code: string }) {
   const room = useRoom(code)
   const { frame, status } = room
+  const [ending, setEnding] = useState(false)
   if (!frame || status !== 'open') {
     const waiting = status === 'connecting' || status === 'reconnecting'
     return <div className="screen room" data-testid="room-screen" data-state={status}>
@@ -70,6 +72,11 @@ function Room({ code }: { code: string }) {
           </button>
         )}
         {live && <Countdown frame={frame} />}
+        {live && (frame.phase === 'between' || frame.phase === 'over') && !frame.host && (
+          <span className="room-chip" role="status" data-testid="room-waiting">
+            Waiting for host
+          </span>
+        )}
         {!you && <span className="room-chip">{frame.type === 'live' && frame.held ? 'Reserved · next round' : 'Watching'}</span>}
         {frame.type === 'live' && frame.backSeat && <span className="room-chip">Bot playing for you</span>}
         {openCpu.map((seat) => (
@@ -78,7 +85,7 @@ function Room({ code }: { code: string }) {
           </button>
         ))}
         {room.status === 'open' && (
-          <button type="button" className="room-chip" disabled={room.busy} data-testid="room-leave" onClick={room.leave}>
+          <button type="button" className="room-chip" disabled={room.busy} data-testid="room-leave" onClick={() => (frame.host ? setEnding(true) : void room.leave())}>
             Leave
           </button>
         )}
@@ -88,6 +95,17 @@ function Room({ code }: { code: string }) {
   return (
     <div className="screen room" data-testid="room-screen" data-you={you ?? ''} data-state={room.status}>
       {room.error && <p className="room-error" role="alert">{room.error}</p>}
+      {ending && (
+        <Sheet testId="room-end" title="End the room?" onClose={() => setEnding(false)}>
+          <p className="dim">You are the host. Leaving closes the room for everyone.</p>
+          <button type="button" className="btn main wide" data-testid="room-end-confirm" disabled={room.busy} onClick={() => { setEnding(false); void room.leave() }}>
+            End room
+          </button>
+          <button type="button" className="btn wide" data-testid="room-end-cancel" onClick={() => setEnding(false)}>
+            Keep playing
+          </button>
+        </Sheet>
+      )}
       <div className="room-body">
         {!live && <main className="room-lobby">
           <h1>{plugin?.rules.meta.title}</h1>

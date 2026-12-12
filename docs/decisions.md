@@ -844,3 +844,18 @@ Between Flip 7 rounds the table's primary action sends Deal for the host. Keep t
 
 ### 2026-12-12 · Keep the fixed Blackjack table stationary
 The full release layout check twice caught a clipped card after dismissing the first-run guide and hitting to six cards at 390×844. The Blackjack root scrolled sideways by 12px even with hidden overflow. Use clip on that fixed root to prevent programmatic scrolling. This one-line Blackjack change unblocks the platform layout gate without changing hand sizing or the verifier.
+
+### 2026-12-12 · Count missed turns in a row, not per match
+A second independent review found that a missed turn was never cleared. A player who timed out once lost the chair to a CPU on the next timeout, even 20 turns later. An action the player sends now returns misses to 0, so only two misses in a row hand over the chair. A quick-window timeout still neither adds nor clears a miss.
+
+### 2026-12-12 · Keep face-down card ids private in room frames
+Kittens `Drew` events carried the real card id to every socket. Ids survive a shuffle, so a player who had seen a face (See the Future, a card they gave away) could read who drew that card later. The room now swaps the id for a placeholder in frames for every seat but the one that received the card. The rule is on the engine's face-down card shape, not on Kittens event names, so a later room game gets it without a hook. The rules, the solo game and replay are unchanged.
+
+### 2026-12-12 · Ask the host before Leave ends the room
+Leave sat beside Deal and Rematch in the room bar, and one tap by the host closed a live match for everyone. The host now gets a sheet with End room and Keep playing. A guest still leaves with one tap.
+
+### 2026-12-12 · Tell guests who acts between rounds
+Between rounds and after a match only the host has a button. Everyone else now sees a Waiting for host chip in the slot the turn clock uses, so it adds no new row to the bar.
+
+### 2026-12-12 · Fit the Home friends controls on a phone
+The friends grid sized its column to the one-line button label, 418px wide, so Join sat mostly off a 360px or 390px screen with no scroll. The column now has a zero minimum and the label scales with the viewport. The code box gets a placeholder and the app font.

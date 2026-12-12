@@ -167,7 +167,14 @@ a.nc-icon-btn {
 .friends {
   width: min(100%, 420px);
   display: grid;
+  /* An auto track grows to the button's one-line label and pushed Join off a phone. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+}
+
+.friends > .btn {
+  padding: 0 10px;
+  font-size: clamp(18px, 5.6vw, 28px);
 }
 
 .room-join {
@@ -180,6 +187,7 @@ a.nc-icon-btn {
   min-width: 0;
   height: 54px;
   padding: 0 12px;
+  font: inherit;
   font-size: 28px;
   letter-spacing: 6px;
   text-transform: uppercase;

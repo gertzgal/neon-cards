@@ -24,6 +24,7 @@ import {
   liveChairs,
   liveFrame,
   lobbyFrame,
+  maskHidden,
   rotatePlaying,
   roomSeats,
   seatPlayer,
@@ -513,6 +514,8 @@ export class RoomObject implements DurableObject {
       this.note(step)
       const live: LiveRoom = {
         ...state,
+        // Only two misses in a row hand the chair to a CPU. A move the player makes clears the first one.
+        chairs: state.chairs.map((item) => (item === chair && item.kind === 'human' ? { ...item, misses: 0 as const } : item)),
         match: storeMatch(step.match),
         phase: phaseOf(rules, step.match.state),
         events: step.events,
@@ -689,7 +692,7 @@ export class RoomObject implements DurableObject {
       room,
       playerId,
       view,
-      events,
+      events: maskHidden(events, seat, room.match.seq),
       snap,
       canAct: chair?.seatId === toAct && toAct !== null,
       canOpen: playerId === room.hostId && (room.phase === 'ready' || room.phase === 'between'),
