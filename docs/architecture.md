@@ -168,6 +168,8 @@ interface TableProps<View, Action> {
   hudCenter?: ReactNode      // room chips in that same top bar, on their own row, clear of the score and the icons
 }
 ```
+Room tables play ordered events while the current server view supplies legal controls immediately, including Nope and Pass. Only a new match, seat or connection resets the table. The server deadline never waits for playback.
+
 While a table is live the shell draws no HUD of its own: the table's top bar is the only one, as in the mock. A room's code, nickname, eye count, and leave control are `hudCenter` in that bar. Nothing in the bar overlaps or clips. Every seat shows its name. A human caption is the nickname. A CPU caption is the name from the chair plus a pixel bot. A covered chair keeps the player's nickname.
 There are two registries, one line per game each: apps/web/src/games.ts (an array of `GamePlugin`, the home screen lists them) and apps/worker/src/games.ts (an array of `GameRules`, keyed by `definition.id`). Only Blackjack exists in v1; Flip 7 is next.
 

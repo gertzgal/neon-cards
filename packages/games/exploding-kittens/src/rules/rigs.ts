@@ -145,7 +145,7 @@ function fillHand(state: EkState, count: number, locked: Set<string>, protect: s
 
 export function applyRig(state: EkState, rig: RigName): void {
   const locked = new Set<string>()
-  const protect = soleDefuse(state, HUMAN)
+  const protect = soleDefuse(state, state.human)
   if (rig === 'crowd') {
     fillHand(state, CROWD_HAND, locked, protect)
     ensureDrawTop(state, 'kitten', locked, protect)
@@ -167,6 +167,15 @@ export function applyRig(state: EkState, rig: RigName): void {
     })
     if (!from || !onto) throw new Error('explode rig cannot move your defuse to cpu-1')
     swap(from, onto)
+    return
+  }
+  if (rig === 'nope' && state.human !== HUMAN) {
+    // Two human room seats can exercise a real five-second response and counter.
+    ensureInHand(state, state.human, 'attack', locked, protect)
+    ensureInHand(state, state.human, 'nope', locked, protect)
+    const guest = state.order[1]
+    if (!guest) throw new Error('nope needs two seats')
+    ensureInHand(state, guest, 'nope', locked, soleDefuse(state, guest))
     return
   }
   if (rig === 'nope') {
