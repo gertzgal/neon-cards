@@ -2,9 +2,23 @@
 
 Read `docs/architecture.md` (the contract), `docs/plan.md` (build plan, ownership, Definition of done), and `docs/decisions.md` (the log) before you change anything.
 
+## Agent skills
+
+### Issue tracker
+
+For planning, publishing or claiming work, follow the [GitHub Issues guide](docs/agents/issue-tracker.md). Review Effect phase specs and slices with Gal before creating tickets.
+
+### Triage labels
+
+Use the [five default triage labels](docs/agents/triage-labels.md) for incoming requests and implementation readiness.
+
+### Domain docs
+
+For terminology, architecture decisions and Effect proposals, follow the [shared domain docs](docs/agents/domain.md).
+
 ## Autopilot rules
 
-Gal (the owner) approved full autopilot. There is no human in the loop.
+Gal (the owner) approved full autopilot. The Effect planning review above happens before ticket creation. Implementation stays on autopilot.
 
 - Open small PRs. One logical change per PR.
 - Wait for green CI. Never merge red. Main must always be green.
