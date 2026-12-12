@@ -674,6 +674,10 @@ Play with friends posts `flip7` and opens `/r/:code`. The code on the screen is 
 Deal, I'm back, Leave, Rematch, and Take seat are shell controls. `spectator-count` is `eyes`, and it sits outside the table. The table is passed `canOpen` false so a ready Flip 7 does not deal itself. `?rig=` is sent as lobby settings and only sticks when `DEV_RIG` is `1`.
 
 The live frame gains `backSeat`. The spec's display seat already drops `difficulty` for a covered friend, and that is not enough for the covered player to know the chair is theirs. `backSeat` is that seat id, or null.
+
+## Exploding Kittens shares the room (2026-10-15)
+
+Setup accepts one or more humans and starts the first of them. A seat id that is not in the order gets an empty hand, no known cards, and no actions. `GameMeta.quick` for this game is `pass` and `nope`, and the decline is `pass`. The room arms the 5 second deadline instead of the 30 second turn while every legal action is one of those types. The alarm plays that decline. Misses stay put. A game with no `opening()` deals by `startMatch` alone. Flip 7 still opens with `applyOpening`. Blackjack stays off the room route.
 ## A drawn kitten left the Defuse dead (2026-10-15)
 
 Raise-then-Play (`88bcd30`, `b30dc33`) only raises a card on a turn, a Nope, or a gift. A defuse pending is none of those, so a tap on the Defuse did nothing and the rule sentence never appeared. Play, given a raised Defuse, asked `playChoice` as if it were a turn and got "Need a matching pair." The placement control was a 16px tick with no visible label. The guide says to play a Defuse. The table did not. The prompt read as frozen: the kitten was up, the Defuse did not answer, and the slots were a hairline.
@@ -748,3 +752,5 @@ Reject incompatible saves at resume and offer a fresh game. The v1 opening deale
 Keep intermediate deployments closed to production room traffic. The Worker reports availability to the shell. The local verification stack stays enabled.
 
 ## 2026-12-11 · Hide room controls until the Worker allows play
+
+## 2026-12-11 · Apply the same room availability to Kittens setup
