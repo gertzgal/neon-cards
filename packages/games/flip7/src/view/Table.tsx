@@ -423,7 +423,7 @@ export function Flip7Table({ seats, humanSeat, view, events, act, busy, hudIcons
             </div>
           )
         }
-        controls={roomBar && (!mySeat || display.stage === 'roundOver') ? null : controls}
+        controls={roomBar && (!mySeat || (!canOpen && display.stage === 'roundOver')) ? null : controls}
       />
     </div>
     </MetricsScope>

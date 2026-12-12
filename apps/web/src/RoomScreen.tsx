@@ -54,7 +54,7 @@ function Room({ code }: { code: string }) {
         <span className="room-chip" data-testid="spectator-count">
           {frame?.eyes ?? 0}
         </span>
-        {frame?.canOpen && (
+        {!live && frame.canOpen && (
           <button type="button" className="room-chip main" data-testid="room-deal" disabled={room.busy} onClick={room.deal}>
             Deal
           </button>
@@ -107,9 +107,9 @@ function Room({ code }: { code: string }) {
             view={frame.view}
             events={room.events}
             wallet={null}
-            busy={room.busy || !!frame.backSeat}
-            act={room.act}
-            canOpen={false}
+            busy={room.busy || (!!frame.backSeat && !frame.canOpen)}
+            act={frame.canOpen ? room.deal : room.act}
+            canOpen={frame.canOpen}
             hudIcons={<HudIcons guide={plugin.guide} gameId={frame.gameId} />}
             hudCenter={bar}
           />

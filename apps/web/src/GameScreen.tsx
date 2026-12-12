@@ -59,10 +59,10 @@ export function GameScreen({ plugin }: { plugin: GamePlugin }) {
       {setup && <PreGameSheet plugin={plugin} onPlay={start} onBack={() => window.history.back()} />}
       {state.status === 'error' && (
         <div className="center-msg" data-testid="game-error">
-          <p>Couldn't reach the table.</p>
+          <p>{state.incompatible ? 'Saved game unavailable' : "Couldn't reach the table."}</p>
           <p className="dim">{state.message}</p>
           <button type="button" className="btn main" data-testid="game-retry" onClick={reset}>
-            Try again
+            {state.incompatible ? 'New game' : 'Try again'}
           </button>
         </div>
       )}

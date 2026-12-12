@@ -838,3 +838,6 @@ The Kittens opponent count sets room capacity including the host. Matching human
 Rechecking the final room bar on a short phone showed that Flip 7 still reserved a row for zero extra cards. Collapse the empty row, observe wrapped HUD height and check both opening actions before scrolling.
 
 A connected browser already has its player cookie. Reuse it for replacement sockets to avoid spending the host grace period on repeated wallet requests.
+
+### 2026-12-12 · Restore the host's Next Round action
+Between Flip 7 rounds the table's primary action sends Deal for the host. Keep the initial and rematch Deal controls in the lobby. A legacy solo save explicitly offers New game and explains that History remains available.
