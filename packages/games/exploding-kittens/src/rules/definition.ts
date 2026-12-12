@@ -120,9 +120,9 @@ function setup(config: EkConfig, seats: Seat[], rng: Rng): EkState {
     draw: shuffle(pile, rng),
     discard: [],
     removed,
-    turn: human,
+    turn: order[0] ?? human,
     owed: 0,
-    pending: { kind: 'turn', seat: human },
+    pending: { kind: 'turn', seat: order[0] ?? human },
     known: emptyKnown(order),
     winner: null,
   }

@@ -1,79 +1,45 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { GameEvent, Seat, SeatId } from '@neon-cards/engine'
-import type { EventBatch } from '@neon-cards/ui'
-import { api } from './api'
+import { useEffect, useState } from 'react'
+import type { LiveFrame } from '@neon-cards/room'
 import { findGame } from './games'
 import { navigate } from './router'
 import { HudIcons } from './shell/Hud'
+import { useRoom, messages } from './useRoom'
 
-interface SeatChip {
-  id: string
-  kind: 'human' | 'cpu' | 'house'
-  name: string
-  difficulty?: 'easy' | 'medium' | 'hard'
-}
-
-interface LobbyWire {
-  type: 'lobby'
-  code: string
-  gameId: string
-  host: boolean
-  you: string | null
-  seats: SeatChip[]
-  eyes: number
-  canOpen: boolean
-}
-
-interface LiveWire {
-  type: 'live'
-  code: string
-  gameId: string
-  host: boolean
-  you: string | null
-  canAct: boolean
-  canOpen: boolean
-  seats: SeatChip[]
-  eyes: number
-  seq: number
-  view: unknown
-  events: unknown
-  snap: boolean
-  backSeat: string | null
-}
-
-type Wire = LobbyWire | LiveWire | { type: 'closed' } | { type: 'rejected'; reason: string }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-function stageOf(view: unknown): string {
-  if (!isRecord(view) || typeof view.stage !== 'string') return ''
-  return view.stage
-}
-
-function asEvents(value: unknown): GameEvent[] {
-  return Array.isArray(value) ? (value as GameEvent[]) : []
-}
-
-function asSeats(seats: SeatChip[]): Seat[] {
-  return seats.map((seat) => ({
-    id: seat.id,
-    kind: seat.kind,
-    name: seat.name,
-    ...(seat.difficulty ? { difficulty: seat.difficulty } : {}),
-  }))
+function Countdown({ frame }: { frame: LiveFrame }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 200)
+    return () => window.clearInterval(timer)
+  }, [])
+  if (!frame.deadline) return null
+  const who = frame.canAct ? 'You' : frame.seats.find((seat) => seat.id === frame.actor)?.name
+  return <span className="room-chip clock" data-testid="room-clock">
+    {who} · {frame.quick && 'Nope? '}{Math.max(0, Math.ceil((frame.deadline - now) / 1000))}s
+  </span>
 }
 
 export function RoomScreen({ code }: { code: string }) {
+  return <Room key={code} code={code} />
+}
+
+function Room({ code }: { code: string }) {
   const room = useRoom(code)
-  const frame = room.frame
-  const you = frame?.you ?? null
-  const nickname = frame?.seats.find((seat) => seat.id === you)?.name
-  const plugin = frame?.type === 'live' ? findGame(frame.gameId) : undefined
-  const rematch = frame?.type === 'live' && frame.host && stageOf(frame.view) === 'gameOver'
-  const openCpu = frame?.type === 'live' && you === null && frame.backSeat === null ? frame.seats.filter((seat) => seat.kind === 'cpu' && seat.difficulty) : []
-  const live = frame?.type === 'live' && plugin
+  const { frame, status } = room
+  if (!frame || status !== 'open') {
+    const waiting = status === 'connecting' || status === 'reconnecting'
+    return <div className="screen room" data-testid="room-screen" data-state={status}>
+      <main className="panel">
+        <p role="status" data-testid={'room-' + (waiting ? 'joining' : status)}>{status !== 'open' && messages[status]}</p>
+        {!waiting && <button className="btn" data-testid="room-retry" onClick={room.retry}>Retry</button>}
+        <button className="btn" onClick={() => navigate({ name: 'home' })}>Home</button>
+      </main>
+    </div>
+  }
+  const you = frame.you ?? (frame.type === 'live' ? frame.backSeat : null)
+  const nickname = frame.seats.find((seat) => seat.id === you)?.name
+  const plugin = findGame(frame.gameId)
+  const live = frame.type === 'live' && frame.phase !== 'ready'
+  const openCpu = frame.type === 'live' && !you && !frame.held ? frame.seats.filter((seat) => frame.available.includes(seat.id)) : []
   const bar = (
     <div className={live ? 'room-chips' : 'room-bar'} data-testid="room-bar">
         <span className="room-chip" data-testid="room-code">
@@ -88,7 +54,7 @@ export function RoomScreen({ code }: { code: string }) {
           {frame?.eyes ?? 0}
         </span>
         {frame?.canOpen && (
-          <button type="button" className="room-chip main" data-testid="room-deal" disabled={!room.rigReady || room.busy} onClick={room.deal}>
+          <button type="button" className="room-chip main" data-testid="room-deal" disabled={room.busy} onClick={room.deal}>
             Deal
           </button>
         )}
@@ -97,18 +63,21 @@ export function RoomScreen({ code }: { code: string }) {
             I'm back
           </button>
         )}
-        {rematch && (
+        {frame.type === 'live' && frame.canRematch && (
           <button type="button" className="room-chip main" data-testid="room-rematch" disabled={room.busy} onClick={room.rematch}>
             Rematch
           </button>
         )}
+                {live && <Countdown frame={frame} />}
+        {!you && <span className="room-chip">{frame.type === 'live' && frame.held ? 'Reserved · next round' : 'Watching'}</span>}
+        {frame.type === 'live' && frame.backSeat && <span className="room-chip">Bot playing for you</span>}
         {openCpu.map((seat) => (
           <button key={seat.id} type="button" className="room-chip" data-testid={`sit-${seat.id}`} disabled={room.busy} onClick={() => room.sit(seat.id)}>
             Take {seat.name}
           </button>
         ))}
         {room.status === 'open' && (
-          <button type="button" className="room-chip" data-testid="room-leave" onClick={room.leave}>
+          <button type="button" className="room-chip" disabled={room.busy} data-testid="room-leave" onClick={room.leave}>
             Leave
           </button>
         )}
@@ -117,40 +86,26 @@ export function RoomScreen({ code }: { code: string }) {
 
   return (
     <div className="screen room" data-testid="room-screen" data-you={you ?? ''} data-state={room.status}>
-      {live ? null : bar}
+      {room.error && <p className="room-error" role="alert">{room.error}</p>}
       <div className="room-body">
-        {room.status === 'connecting' && (
-          <p className="center-msg" data-testid="room-joining">
-            Joining…
-          </p>
-        )}
-        {room.status === 'missing' && (
-          <p className="center-msg" data-testid="room-missing">
-            No room with that code.
-          </p>
-        )}
-        {room.status === 'closed' && (
-          <p className="center-msg" data-testid="room-closed">
-            This room is closed.
-          </p>
-        )}
-        {frame?.type === 'lobby' && (
+        {!live && <main className="room-lobby">
+          <h1>{plugin?.rules.meta.title}</h1>
+          {bar}
+          <p>{frame.host ? 'Share the code, then deal when everyone is ready.' : 'Waiting for the host to deal.'}</p>
           <ul className="room-seats" data-testid="room-seats">
-            {frame.seats.map((seat) => (
-              <li key={seat.id} data-testid={`seat-${seat.id}`}>
-                {seat.name}
-              </li>
-            ))}
+            {frame.seats.map((seat) => <li key={seat.id} data-testid={'seat-' + seat.id}>{seat.name}{seat.id === you && ' · You'}</li>)}
           </ul>
-        )}
-        {frame?.type === 'live' && plugin && (
+          {plugin && <HudIcons guide={plugin.guide} gameId={frame.gameId} />}
+        </main>}
+        {live && plugin && (
           <plugin.Table
-            seats={asSeats(frame.seats)}
-            humanSeat={(you ?? '') as SeatId}
+            key={[frame.matchId, you, frame.canAct || frame.phase !== 'playing' ? frame.seq : 'watch'].join('/')}
+            seats={frame.seats}
+            humanSeat={you ?? ''}
             view={frame.view}
             events={room.events}
             wallet={null}
-            busy={room.busy}
+            busy={room.busy || !!frame.backSeat}
             act={room.act}
             canOpen={false}
             hudIcons={<HudIcons guide={plugin.guide} gameId={frame.gameId} />}
@@ -160,120 +115,4 @@ export function RoomScreen({ code }: { code: string }) {
       </div>
     </div>
   )
-}
-
-function useRoom(code: string) {
-  const [status, setStatus] = useState<'connecting' | 'open' | 'closed' | 'missing'>('connecting')
-  const [frame, setFrame] = useState<LobbyWire | LiveWire | null>(null)
-  const [events, setEvents] = useState<EventBatch>({ id: 0, events: [] })
-  const [busy, setBusy] = useState(false)
-  const [rigReady, setRigReady] = useState(() => new URLSearchParams(window.location.search).get('rig') === null)
-  const wsRef = useRef<WebSocket | null>(null)
-  const seqRef = useRef(0)
-  const batchRef = useRef(0)
-  const rigSent = useRef(false)
-  const leaveRef = useRef(false)
-  const closedRef = useRef(false)
-  const waitRef = useRef<(() => void) | null>(null)
-
-  useEffect(() => {
-    let stopped = false
-    let socket: WebSocket | null = null
-    let timer = 0
-    const connect = () => {
-      if (stopped || leaveRef.current || closedRef.current) return
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-      const ws = new WebSocket(`${proto}//${window.location.host}/api/rooms/${code}`)
-      socket = ws
-      wsRef.current = ws
-      let seen = false
-      ws.onmessage = (event) => {
-        seen = true
-        const msg = JSON.parse(String(event.data)) as Wire
-        if (msg.type === 'rejected') {
-          if (rigSent.current) setRigReady(true)
-          waitRef.current?.()
-          waitRef.current = null
-          setBusy(false)
-          return
-        }
-        if (msg.type === 'closed') {
-          closedRef.current = true
-          setFrame(null)
-          setStatus('closed')
-          return
-        }
-        if (msg.type === 'live') {
-          seqRef.current = msg.seq
-          batchRef.current += 1
-          setEvents({ id: batchRef.current, events: msg.snap ? [] : asEvents(msg.events) })
-        }
-        if (msg.type === 'lobby') {
-          const rig = new URLSearchParams(window.location.search).get('rig')
-          if (rig && msg.host && !rigSent.current) {
-            rigSent.current = true
-            ws.send(JSON.stringify({ type: 'settings', commandId: crypto.randomUUID(), config: { rig, difficulty: 'medium' } }))
-          } else setRigReady(true)
-        }
-        setFrame(msg)
-        setStatus('open')
-        waitRef.current?.()
-        waitRef.current = null
-        setBusy(false)
-      }
-      ws.onclose = () => {
-        if (stopped || leaveRef.current || closedRef.current) return
-        if (!seen) {
-          setStatus('missing')
-          return
-        }
-        timer = window.setTimeout(connect, 400)
-      }
-    }
-    void api.wallet().finally(() => {
-      if (!stopped) connect()
-    })
-    return () => {
-      stopped = true
-      window.clearTimeout(timer)
-      socket?.close()
-    }
-  }, [code])
-
-  const send = useCallback((body: Record<string, unknown>) => {
-    const ws = wsRef.current
-    if (!ws || ws.readyState !== WebSocket.OPEN) return
-    setBusy(true)
-    ws.send(JSON.stringify({ ...body, commandId: crypto.randomUUID() }))
-  }, [])
-
-  const act = useCallback((action: unknown) => {
-    const ws = wsRef.current
-    if (!ws || ws.readyState !== WebSocket.OPEN) return Promise.resolve()
-    setBusy(true)
-    return new Promise<void>((resolve) => {
-      waitRef.current = resolve
-      ws.send(JSON.stringify({ type: 'act', commandId: crypto.randomUUID(), seq: seqRef.current, action }))
-    })
-  }, [])
-
-  const leave = useCallback(() => {
-    leaveRef.current = true
-    send({ type: 'leave' })
-    navigate({ name: 'home' })
-  }, [send])
-
-  return {
-    status,
-    frame,
-    events,
-    busy,
-    rigReady,
-    deal: () => send({ type: 'deal' }),
-    back: () => send({ type: 'back' }),
-    rematch: () => send({ type: 'rematch' }),
-    sit: (seatId: string) => send({ type: 'sit', seatId }),
-    leave,
-    act,
-  }
 }

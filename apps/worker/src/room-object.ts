@@ -19,15 +19,13 @@ import {
   createLobby,
   dropSocket,
   earliest,
-  frameAtSeq,
+  owns,
   isLive,
   leave,
   leaveLive,
   liveChairs,
   liveFrame,
   lobbyFrame,
-  remember,
-  rememberedFrame,
   rotatePlaying,
   roomSeats,
   seatPlayer,
@@ -54,6 +52,7 @@ interface Attachment {
 
 interface Incoming {
   type?: unknown
+  matchId?: unknown
   commandId?: unknown
   seq?: unknown
   action?: unknown
@@ -145,6 +144,7 @@ export class RoomObject implements DurableObject {
   ) {
     this.results = new RoomResults(ctx.storage.sql, env.DB)
     this.ctx.blockConcurrencyWhile(async () => {
+      this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS receipts (player TEXT, command TEXT, seq INTEGER, PRIMARY KEY(player,command), UNIQUE(player,seq))')
       this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS room (id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL)')
     })
   }
@@ -192,10 +192,12 @@ export class RoomObject implements DurableObject {
 
   private async onSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const att = this.attachment(ws)
-    if (!att || typeof message !== 'string') return
+    if (!att) return
     let command: Incoming
     try {
+      if (typeof message !== 'string' || message.length > 4096) throw new Error()
       command = JSON.parse(message) as Incoming
+      if (!command || typeof command !== 'object' || Array.isArray(command)) throw new Error()
     } catch {
       this.send(ws, { type: 'rejected', reason: 'illegal' })
       return
@@ -206,13 +208,19 @@ export class RoomObject implements DurableObject {
       return
     }
     const commandId = typeof command.commandId === 'string' ? command.commandId : ''
-    if (!commandId) {
-      this.send(ws, { type: 'rejected', reason: 'illegal' })
+    if (!commandId || commandId.length > 100 || command.matchId !== state.historyId) {
+      this.send(ws, { type: 'rejected', reason: command.matchId === state.historyId ? 'illegal' : 'seq' }, commandId)
       return
     }
-    const prior = rememberedFrame(state.remembered, commandId, att.playerId)
-    if (prior) {
-      this.send(ws, prior)
+    const due = isLive(state) ? earliest(state.deadlines) : state.hostDue
+    if (due !== null && due <= Date.now()) {
+      await this.onAlarm()
+      this.send(ws, { type: 'rejected', reason: 'seq' }, commandId)
+      return
+    }
+    const seq = command.type === 'act' && Number.isSafeInteger(command.seq) ? command.seq as number : null
+    if (this.ctx.storage.sql.exec('SELECT 1 FROM receipts WHERE player = ? AND (command = ? OR seq = ?)', att.playerId, commandId, seq).toArray().length) {
+      this.send(ws, this.frameFor(state, att.playerId, true, []), commandId)
       return
     }
     if (command.type === 'deal') {
@@ -241,7 +249,7 @@ export class RoomObject implements DurableObject {
         if (isLive(state)) {
           const reason = this.holdSeat(state, att, typeof command.seatId === 'string' ? command.seatId : '')
           if (reason) {
-            this.send(ws, { type: 'rejected', reason })
+            this.send(ws, { type: 'rejected', reason }, commandId)
             return
           }
         } else this.save(seatPlayer(state, att.playerId, att.nickname))
@@ -251,18 +259,53 @@ export class RoomObject implements DurableObject {
           await this.closeRoom(state.code)
           return
         }
+        if (isLive(next)) return this.depart(next, att.playerId, commandId)
         this.save(next)
       } else {
-        this.send(ws, { type: 'rejected', reason: 'illegal' })
+        this.send(ws, { type: 'rejected', reason: 'illegal' }, commandId)
         return
       }
     } catch (err) {
       const reason = err instanceof Error && err.message === 'full' ? 'full' : 'illegal'
-      this.send(ws, { type: 'rejected', reason })
+      this.send(ws, { type: 'rejected', reason }, commandId)
       return
     }
+    this.record(att.playerId, commandId)
+    this.publish(undefined, [], att.playerId, commandId)
     await this.arm(this.read())
-    this.publish()
+  }
+
+  private record(player: string, command: string, seq: number | null = null) {
+    this.ctx.storage.sql.exec('INSERT INTO receipts VALUES (?,?,?)', player, command, seq)
+  }
+
+  private async depart(room: LiveRoom, player: string, id: string) {
+    const chair = room.chairs.find((item) => owns(item, player))
+    const rules = rulesFor(room.gameId)
+    let next = room
+    let events: unknown[] = []
+    if (chair && rules) {
+      const difficulty = this.filler(room)
+      const name = 'Bot ' + (Number(chair.seatId.slice(1)) + 1)
+      const chairs = room.chairs.map((item) => item === chair
+        ? { kind: 'cpu' as const, seatId: chair.seatId, name, difficulty, away: null } : item)
+      const seats = room.match.seats.map((seat) => seat.id === chair.seatId
+        ? { kind: 'cpu' as const, id: seat.id, name, difficulty } : seat)
+      next = { ...room, chairs, match: { ...room.match, seats } }
+      if (room.phase === 'playing' && rules.definition.toAct(room.match.state) === chair.seatId) {
+        const step = continueMatch(rules, asMatch(next.match))
+        this.note(step)
+        events = step.events
+        next = this.schedule(rules, { ...next, match: storeMatch(step.match), phase: phaseOf(rules, step.match.state), events }, Date.now())
+        this.results.enqueue(next)
+        next = this.settleHolds(next)
+      }
+    }
+    this.save(next)
+    this.record(player, id)
+    this.publish(undefined, events, player, id)
+    await this.arm(next)
+    await this.flush()
   }
 
   async alarm(info?: { isRetry?: boolean }): Promise<void> {
@@ -278,6 +321,7 @@ export class RoomObject implements DurableObject {
   private async onAlarm(info?: { isRetry?: boolean }): Promise<void> {
     if (this.read()?.kind === 'closed' || this.results.pending()) await this.flush()
     const state = this.read()
+    if (state?.kind === 'lobby' && state.hostDue !== null && state.hostDue <= Date.now()) return this.closeRoom(state.code)
     if (!state || !isLive(state)) return
     const now = Date.now()
     const next = earliest(state.deadlines)
@@ -310,7 +354,11 @@ export class RoomObject implements DurableObject {
     const att = this.attachment(ws)
     const state = this.read()
     if (!att || !state || state.kind === 'closed') return
-    this.save(this.withGrace(dropSocket(state, att.playerId), att.playerId))
+    const dropped = dropSocket(state, att.playerId)
+    if (!dropped.present.some((row) => row.playerId === att.playerId)) {
+      dropped.watching = dropped.watching.filter((id) => id !== att.playerId)
+    }
+    this.save(this.withGrace(dropped, att.playerId))
     await this.arm(this.read())
     this.publish()
   }
@@ -320,7 +368,10 @@ export class RoomObject implements DurableObject {
     if (existing) return Response.json(this.frameFor(existing, '', false, []))
     const body = (await request.json()) as { code: string; gameId: string; hostId: string; nickname: string; seats: number }
     const lobby = createLobby(body)
+    lobby.historyId = crypto.randomUUID()
+    lobby.hostDue = Date.now() + HOST_GRACE_MS
     this.save(lobby)
+    await this.arm(lobby)
     return Response.json(lobbyFrame(lobby, body.hostId))
   }
 
@@ -330,15 +381,21 @@ export class RoomObject implements DurableObject {
     if (!playerId || !nickname) return new Response('missing player', { status: 401 })
     const state = this.read()
     if (!state || state.kind === 'closed') return Response.json({ type: 'closed' }, { status: 409 })
+    const grace = isLobby(state) ? state.hostDue : state.deadlines.hostGrace?.dueAt
+    if (grace != null && grace <= Date.now()) {
+      await this.closeRoom(state.code)
+      return Response.json({ type: 'closed' }, { status: 409 })
+    }
     let next: Lobby | LiveRoom
     if (isLobby(state)) {
       try {
-        next = addSocket(seatPlayer(state, playerId, nickname), playerId)
+        next = addSocket(state.watching.includes(playerId) ? state : seatPlayer(state, playerId, nickname), playerId)
+        if (playerId === next.hostId) next.hostDue = null
       } catch {
         return Response.json({ type: 'rejected', reason: 'full' }, { status: 409 })
       }
     } else {
-      const seated = state.chairs.some((chair) => chair.kind === 'human' && chair.playerId === playerId)
+      const seated = state.chairs.some((chair) => owns(chair, playerId))
       const watching = seated || state.watching.includes(playerId) ? state : { ...state, watching: [...state.watching, playerId] }
       next = addSocket(watching, playerId)
       if (playerId === next.hostId) next = { ...next, deadlines: { ...next.deadlines, hostGrace: null } }
@@ -357,19 +414,19 @@ export class RoomObject implements DurableObject {
 
   private async deal(ws: WebSocket, att: Attachment, state: Lobby | LiveRoom, commandId: string): Promise<void> {
     if (att.playerId !== state.hostId) {
-      this.send(ws, { type: 'rejected', reason: 'not-host' })
+      this.send(ws, { type: 'rejected', reason: 'not-host' }, commandId)
       return
     }
     const rules = rulesFor(state.gameId)
     if (!rules) {
-      this.send(ws, { type: 'rejected', reason: 'illegal' })
+      this.send(ws, { type: 'rejected', reason: 'illegal' }, commandId)
       return
     }
     try {
       if (isLobby(state)) await this.openMatch(rules, state, att.playerId, commandId)
       else await this.dealAgain(rules, state, att.playerId, commandId)
     } catch (err) {
-      this.send(ws, { type: 'rejected', reason: rejectReason(err) })
+      this.send(ws, { type: 'rejected', reason: rejectReason(err) }, commandId)
     }
   }
 
@@ -387,7 +444,7 @@ export class RoomObject implements DurableObject {
       code: lobby.code,
       gameId: lobby.gameId,
       hostId: lobby.hostId,
-      historyId: crypto.randomUUID(),
+      historyId: lobby.historyId,
       config,
       chairs: liveChairs(lobby.chairs, [...playing, ...house]),
       watching: lobby.watching,
@@ -396,15 +453,19 @@ export class RoomObject implements DurableObject {
       deadlines: { turn: null, quick: null, hostGrace: null },
       match: storeMatch(step.match),
       generation: lobby.generation,
-      remembered: lobby.remembered,
-      seqFrames: [],
       phase: phaseOf(rules, step.match.state),
       events: step.events,
     }
-    await this.commit(rules, live, playerId, commandId, 0, step.events)
+    await this.commit(rules, live, playerId, commandId, null, step.events)
   }
 
   private async dealAgain(rules: GameRules, room: LiveRoom, playerId: string, commandId: string): Promise<void> {
+    if (room.phase === 'ready') {
+      const started = startMatch(rules, { config: room.config, seats: room.match.seats, seed: room.match.seed })
+      const step = rules.definition.opening?.(started.match.state) != null ? applyOpening(rules, started.match) : started
+      this.note(step)
+      return this.commit(rules, { ...room, match: storeMatch(step.match), phase: phaseOf(rules, step.match.state) }, playerId, commandId, null, step.events)
+    }
     const settled = this.settleHolds(room)
     if (settled.phase !== 'between' || rules.definition.opening?.(settled.match.state) == null) throw new Error('illegal')
     const step = applyOpening(rules, asMatch(settled.match))
@@ -415,36 +476,35 @@ export class RoomObject implements DurableObject {
       phase: phaseOf(rules, step.match.state),
       events: step.events,
     }
-    await this.commit(rules, live, playerId, commandId, settled.match.seq, step.events)
+    await this.commit(rules, live, playerId, commandId, null, step.events)
   }
 
   private async act(ws: WebSocket, att: Attachment, state: Lobby | LiveRoom, commandId: string, command: Incoming): Promise<void> {
     if (!isLive(state) || state.phase !== 'playing') {
-      this.send(ws, { type: 'rejected', reason: 'illegal' })
+      this.send(ws, { type: 'rejected', reason: 'illegal' }, commandId)
       return
     }
     const rules = rulesFor(state.gameId)
     if (!rules) {
-      this.send(ws, { type: 'rejected', reason: 'illegal' })
+      this.send(ws, { type: 'rejected', reason: 'illegal' }, commandId)
       return
     }
     const chair = state.chairs.find((item) => item.kind === 'human' && item.playerId === att.playerId)
     const toAct = rules.definition.toAct(state.match.state)
     if (!chair || chair.seatId !== toAct) {
-      this.send(ws, { type: 'rejected', reason: 'not-your-turn' })
+      this.send(ws, { type: 'rejected', reason: 'not-your-turn' }, commandId)
       return
     }
     if (typeof command.seq !== 'number' || !Number.isInteger(command.seq)) {
-      this.send(ws, { type: 'rejected', reason: 'illegal' })
+      this.send(ws, { type: 'rejected', reason: 'illegal' }, commandId)
       return
     }
     if (command.seq > state.match.seq) {
-      this.send(ws, { type: 'rejected', reason: 'seq' })
+      this.send(ws, { type: 'rejected', reason: 'seq' }, commandId)
       return
     }
     if (command.seq < state.match.seq) {
-      const stored = frameAtSeq(state.seqFrames, command.seq, att.playerId)
-      this.send(ws, stored ?? { type: 'rejected', reason: 'seq' })
+      this.send(ws, { type: 'rejected', reason: 'seq' }, commandId)
       return
     }
     try {
@@ -458,42 +518,42 @@ export class RoomObject implements DurableObject {
       }
       await this.commit(rules, live, att.playerId, commandId, command.seq, step.events)
     } catch (err) {
-      this.send(ws, { type: 'rejected', reason: rejectReason(err) })
+      this.send(ws, { type: 'rejected', reason: rejectReason(err) }, commandId)
     }
   }
 
   private settings(ws: WebSocket, att: Attachment, state: Lobby | LiveRoom, commandId: string, config: unknown): void {
     if (!isLobby(state)) {
-      this.send(ws, { type: 'rejected', reason: 'illegal' })
+      this.send(ws, { type: 'rejected', reason: 'illegal' }, commandId)
       return
     }
     if (att.playerId !== state.hostId) {
-      this.send(ws, { type: 'rejected', reason: 'not-host' })
+      this.send(ws, { type: 'rejected', reason: 'not-host' }, commandId)
       return
     }
     const rules = rulesFor(state.gameId)
     if (!rules) {
-      this.send(ws, { type: 'rejected', reason: 'illegal' })
+      this.send(ws, { type: 'rejected', reason: 'illegal' }, commandId)
       return
     }
     try {
       const nextConfig = rules.definition.parseConfig(stripRig(config, this.env.DEV_RIG === '1'))
-      const next = remember({ ...state, config: nextConfig }, commandId, att.playerId, lobbyFrame(state, att.playerId), null)
-      this.save(next)
-      this.publish()
+      this.save({ ...state, config: nextConfig })
+      this.record(att.playerId, commandId)
+      this.publish(undefined, [], att.playerId, commandId)
     } catch {
-      this.send(ws, { type: 'rejected', reason: 'illegal' })
+      this.send(ws, { type: 'rejected', reason: 'illegal' }, commandId)
     }
   }
 
-  private async commit(rules: GameRules, room: LiveRoom, playerId: string, commandId: string, seq: number, events: unknown[]): Promise<void> {
-    if (events.length) this.results.enqueue(room)
+  private async commit(rules: GameRules, room: LiveRoom, playerId: string, commandId: string, seq: number | null, events: unknown[]): Promise<void> {
+    this.results.enqueue(room)
     const scheduled = this.schedule(rules, this.settleHolds(room), Date.now())
-    const frame = this.liveFor(rules, scheduled, playerId, events, false)
-    const saved = remember({ ...scheduled, events }, commandId, playerId, frame, seq)
+    const saved = { ...scheduled, generation: room.generation + 1, events }
     this.save(saved)
+    this.record(playerId, commandId, seq)
+    this.publish(undefined, events, playerId, commandId)
     await this.arm(saved)
-    this.publish(undefined, events)
     await this.flush()
   }
 
@@ -569,19 +629,16 @@ export class RoomObject implements DurableObject {
   }
 
   private withGrace(state: Stored, playerId: string): Stored {
-    if (!isLive(state) || playerId !== state.hostId) return state
+    if (state.kind === 'closed' || playerId !== state.hostId) return state
     const sockets = state.present.find((row) => row.playerId === playerId)?.sockets ?? 0
     const hostGrace = sockets === 0 ? { dueAt: Date.now() + HOST_GRACE_MS } : null
+    if (isLobby(state)) return { ...state, hostDue: hostGrace?.dueAt ?? null }
     return { ...state, deadlines: { ...state.deadlines, hostGrace } }
   }
 
   private async arm(state: Stored | null): Promise<void> {
-    if (!state || !isLive(state)) {
-      this.usageMeter.deleteAlarms += 1
-      await this.ctx.storage.deleteAlarm()
-      return
-    }
-    const gameDue = earliest(state.deadlines)
+    if (!state || state.kind === 'closed') return
+    const gameDue = isLive(state) ? earliest(state.deadlines) : state.hostDue
     const due = this.results.pending() ? Math.min(gameDue ?? Infinity, Date.now() + 5000) : gameDue
     if (due === null) {
       this.usageMeter.deleteAlarms += 1
@@ -594,13 +651,13 @@ export class RoomObject implements DurableObject {
 
   private async back(ws: WebSocket, att: Attachment, state: Lobby | LiveRoom, commandId: string): Promise<void> {
     if (!isLive(state)) {
-      this.send(ws, { type: 'rejected', reason: 'illegal' })
+      this.send(ws, { type: 'rejected', reason: 'illegal' }, commandId)
       return
     }
     const rules = rulesFor(state.gameId)
     const chair = state.chairs.find((item) => item.kind === 'cpu' && item.away === att.playerId)
     if (!rules || chair?.kind !== 'cpu') {
-      this.send(ws, { type: 'rejected', reason: 'illegal' })
+      this.send(ws, { type: 'rejected', reason: 'illegal' }, commandId)
       return
     }
     const chairs = state.chairs.map((item) =>
@@ -609,14 +666,16 @@ export class RoomObject implements DurableObject {
         : item,
     )
     const seats = state.match.seats.map((seat) => (seat.id === chair.seatId ? { id: seat.id, kind: 'human' as const, name: chair.name } : seat))
-    await this.commit(rules, { ...state, chairs, match: { ...state.match, seats } }, att.playerId, commandId, state.match.seq, [])
+    this.save({ ...state, chairs, watching: state.watching.filter((id) => id !== att.playerId), match: { ...state.match, seats } })
+    this.record(att.playerId, commandId)
+    this.publish(undefined, [], att.playerId, commandId)
   }
 
   private liveFor(rules: GameRules, room: LiveRoom, playerId: string, events: unknown, snap: boolean): OutFrame {
     const chair = room.chairs.find((item) => item.kind === 'human' && item.playerId === playerId)
-    const seat = chair?.seatId ?? 'watch'
-    const view = rules.definition.view(room.match.state, seat)
-    const toAct = rules.definition.toAct(room.match.state)
+    const seat = chair?.seatId ?? room.chairs.find((item) => owns(item, playerId))?.seatId ?? 'watch'
+    const view = room.phase === 'ready' ? null : rules.definition.view(room.match.state, seat)
+    const toAct = room.phase === 'playing' ? rules.definition.toAct(room.match.state) : null
     return liveFrame({
       room,
       playerId,
@@ -624,17 +683,17 @@ export class RoomObject implements DurableObject {
       events,
       snap,
       canAct: chair?.seatId === toAct && toAct !== null,
-      canOpen: playerId === room.hostId && rules.definition.opening?.(room.match.state) != null,
+      canOpen: playerId === room.hostId && (room.phase === 'ready' || room.phase === 'between'),
     })
   }
 
   private holdSeat(room: LiveRoom, att: Attachment, seatId: string): RejectedFrame['reason'] | null {
-    if (room.chairs.some((chair) => chair.kind === 'human' && chair.playerId === att.playerId)) return 'illegal'
+    if (room.chairs.some((chair) => owns(chair, att.playerId))) return 'illegal'
     if (room.holds.some((hold) => hold.playerId === att.playerId || hold.seatId === seatId)) return 'hold'
     const chair = room.chairs.find((item) => item.seatId === seatId)
     if (chair?.kind !== 'cpu' || chair.away !== null) return 'illegal'
     const hold = { playerId: att.playerId, seatId, nickname: att.nickname }
-    if (room.phase === 'playing') {
+    if (room.phase === 'playing' || (room.phase === 'over' && room.gameId === 'exploding-kittens')) {
       this.save({ ...room, holds: [...room.holds, hold] })
       return null
     }
@@ -649,7 +708,8 @@ export class RoomObject implements DurableObject {
     return null
   }
 
-  private settleHolds(room: LiveRoom): LiveRoom {
+  private settleHolds(room: LiveRoom, rematch = false): LiveRoom {
+    if (!rematch && room.gameId === 'exploding-kittens') return room
     if (room.phase === 'playing' || room.holds.length === 0) return room
     const applied = applyHolds(room.chairs, room.holds)
     return {
@@ -663,24 +723,29 @@ export class RoomObject implements DurableObject {
 
   private async rematch(ws: WebSocket, att: Attachment, state: Lobby | LiveRoom, commandId: string): Promise<void> {
     if (!isLive(state)) {
-      this.send(ws, { type: 'rejected', reason: 'illegal' })
+      this.send(ws, { type: 'rejected', reason: 'illegal' }, commandId)
       return
     }
     if (att.playerId !== state.hostId) {
-      this.send(ws, { type: 'rejected', reason: 'not-host' })
+      this.send(ws, { type: 'rejected', reason: 'not-host' }, commandId)
       return
     }
     if (state.phase !== 'over') {
-      this.send(ws, { type: 'rejected', reason: 'illegal' })
+      this.send(ws, { type: 'rejected', reason: 'illegal' }, commandId)
       return
     }
     const rules = rulesFor(state.gameId)
     if (!rules) {
-      this.send(ws, { type: 'rejected', reason: 'illegal' })
+      this.send(ws, { type: 'rejected', reason: 'illegal' }, commandId)
       return
     }
-    const settled = this.settleHolds(state)
-    const chairs = rotatePlaying(settled.chairs).map((chair) => (chair.kind === 'human' ? { ...chair, misses: 0 as const } : chair))
+    const settled = this.settleHolds(state, true)
+    const chairs = rotatePlaying(settled.chairs).map((chair) => {
+      if (chair.kind === 'cpu' && chair.away) {
+        return { kind: 'human' as const, seatId: chair.seatId, playerId: chair.away, nickname: chair.name, misses: 0 as const }
+      }
+      return chair.kind === 'human' ? { ...chair, misses: 0 as const } : chair
+    })
     const playing: RoomSeat[] = chairs.map((chair) => {
       if (chair.kind === 'human') return { id: chair.seatId, kind: 'human' as const, name: chair.nickname }
       if (chair.kind === 'cpu') return { id: chair.seatId, kind: 'cpu' as const, name: chair.name, difficulty: chair.difficulty }
@@ -693,8 +758,6 @@ export class RoomObject implements DurableObject {
     try {
       const config = rules.definition.parseConfig(stripRig(settled.config, this.env.DEV_RIG === '1'))
       const seed = crypto.randomUUID()
-      const started = startMatch(rules, { config, seats: [...playing, ...house], seed })
-      this.note(started)
       const watching = settled.watching.filter((id) => !chairs.some((chair) => chair.kind === 'human' && chair.playerId === id))
       const live: LiveRoom = {
         ...settled,
@@ -702,16 +765,18 @@ export class RoomObject implements DurableObject {
         chairs,
         watching,
         holds: [],
-        match: storeMatch(started.match),
-        remembered: [],
-        seqFrames: [],
-        phase: phaseOf(rules, started.match.state),
-        events: started.events,
+        match: { ...state.match, config, seats: [...playing, ...house], seed, seq: 0, state: null, rng: '' },
+        phase: 'ready',
+        events: [],
         deadlines: { turn: null, quick: null, hostGrace: settled.deadlines.hostGrace },
       }
-      await this.commit(rules, live, att.playerId, commandId, 0, started.events)
+      this.ctx.storage.sql.exec('DELETE FROM receipts')
+      this.save(live)
+      this.record(att.playerId, commandId)
+      this.publish(undefined, [], att.playerId, commandId)
+      await this.arm(live)
     } catch (err) {
-      this.send(ws, { type: 'rejected', reason: rejectReason(err) })
+      this.send(ws, { type: 'rejected', reason: rejectReason(err) }, commandId)
     }
   }
 
@@ -739,6 +804,7 @@ export class RoomObject implements DurableObject {
     }
     if (closing && !this.results.pending()) {
       this.usageMeter.rowDeletes += 1
+      this.ctx.storage.sql.exec('DELETE FROM receipts')
       this.ctx.storage.sql.exec('DELETE FROM room')
       await this.ctx.storage.deleteAlarm()
     } else if (closing) await this.ctx.storage.setAlarm(Date.now() + 5000)
@@ -762,12 +828,12 @@ export class RoomObject implements DurableObject {
     this.ctx.storage.sql.exec('INSERT OR REPLACE INTO room (id, body) VALUES (1, ?)', JSON.stringify(state))
   }
 
-  private publish(snapFor?: WebSocket, events: unknown[] = []): void {
+  private publish(snapFor?: WebSocket, events: unknown[] = [], player?: string, commandId?: string): void {
     const state = this.read()
     for (const ws of this.ctx.getWebSockets()) {
       const att = this.attachment(ws)
       if (!att) continue
-      this.send(ws, this.frameFor(state, att.playerId, ws === snapFor, events))
+      this.send(ws, this.frameFor(state, att.playerId, ws === snapFor, events), att.playerId === player ? commandId : undefined)
     }
   }
 
@@ -785,8 +851,8 @@ export class RoomObject implements DurableObject {
     return value
   }
 
-  private send(ws: WebSocket, frame: OutFrame): void {
-    ws.send(JSON.stringify(frame))
+  private send(ws: WebSocket, frame: OutFrame, commandId?: string): void {
+    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ ...frame, commandId }))
   }
 }
 

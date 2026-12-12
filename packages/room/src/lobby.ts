@@ -9,18 +9,6 @@ export interface PresenceRow {
   sockets: number
 }
 
-export interface Remembered {
-  commandId: string
-  playerId: string
-  frame: OutFrame
-}
-
-export interface SeqFrame {
-  seq: number
-  playerId: string
-  frame: OutFrame
-}
-
 export interface Lobby {
   kind: 'lobby'
   code: string
@@ -31,8 +19,8 @@ export interface Lobby {
   present: PresenceRow[]
   config: unknown
   generation: number
-  remembered: Remembered[]
-  seqFrames: SeqFrame[]
+  historyId: string
+  hostDue: number | null
 }
 
 export interface ClosedRoom {
@@ -46,6 +34,7 @@ export interface LobbyFrame {
   type: 'lobby'
   code: string
   gameId: string
+  matchId: string
   host: boolean
   you: string | null
   seats: { id: string; kind: 'human'; name: string }[]
@@ -57,6 +46,7 @@ export interface LiveFrame {
   type: 'live'
   code: string
   gameId: string
+  matchId: string
   host: boolean
   you: string | null
   canAct: boolean
@@ -67,6 +57,12 @@ export interface LiveFrame {
   view: unknown
   events: unknown
   snap: boolean
+  phase: 'ready' | 'playing' | 'between' | 'over'
+  canRematch: boolean
+  actor: string | null
+  quick: boolean
+  held: string | null
+  available: string[]
   deadline: number | null
   /** Seat this player is covering, when a CPU is playing for them. */
   backSeat: string | null
@@ -100,8 +96,8 @@ export function createLobby(input: { code: string; gameId: string; hostId: strin
     present: [],
     config: {},
     generation: 0,
-    remembered: [],
-    seqFrames: [],
+    historyId: input.code,
+    hostDue: null,
   }
 }
 
@@ -163,6 +159,7 @@ export function lobbyFrame(room: Lobby, playerId: string): LobbyFrame {
     type: 'lobby',
     code: room.code,
     gameId: room.gameId,
+    matchId: room.historyId,
     host: playerId === room.hostId,
     you: mine?.seatId ?? null,
     seats: room.chairs.flatMap((chair) =>

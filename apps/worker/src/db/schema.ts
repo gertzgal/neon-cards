@@ -99,3 +99,8 @@ export const roomResults = sqliteTable('room_results', {
   summaryJson: text('summary_json').notNull(),
   createdAt: integer('created_at').notNull(),
 }, (t) => [unique().on(t.playerId, t.sessionId, t.roundNo)])
+
+export const failedJoins = sqliteTable('failed_joins', {
+  playerId: text('player_id').notNull(),
+  failedAt: integer('failed_at').notNull(),
+})

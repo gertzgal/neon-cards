@@ -516,3 +516,11 @@ a.nc-icon-btn {
 .sheet-actions .btn.main {
   grid-column: 1 / -1;
 }
+
+.room-lobby { margin: auto; max-width: 480px; padding: 12px; text-align: center; }
+.room-lobby .room-bar { position: static; justify-content: center; }
+.room-lobby .room-seats { margin: 16px auto; }
+.room-chip.clock { color: #ffdb9c; border-color: #f4b967; }
+.room-error { position: absolute; z-index: 50; background: #311523; padding: 8px; top: 22%; pointer-events: none; }
+.room-chip[data-testid="spectator-count"] { display: inline-flex; gap: 4px; align-items: center; }
+.room-chip[data-testid="spectator-count"]::before { content: '◉'; }

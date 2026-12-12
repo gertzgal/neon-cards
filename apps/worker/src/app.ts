@@ -155,20 +155,34 @@ export function createApp(games: readonly GameRules[], devGames: readonly GameRu
     if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket') throw new ApiError(400, 'expected a websocket')
     await ensurePlayer(c)
     const code = parseCode(c.req.param('code'))
-    const missing = async () => {
-      if (!allowFailedJoin(c.var.playerId)) throw new ApiError(429, 'too many failed joins')
+    // Browsers cannot read HTTP bodies on a rejected WebSocket handshake.
+    const failed = async (why: 'missing' | 'closed' | 'full') => {
+      const reason = await allowFailedJoin(c.env.DB, c.var.playerId) ? why : 'limited'
+      if (c.req.query('errors') === 'frame') {
+        const [client, server] = Object.values(new WebSocketPair())
+        if (!client || !server) throw new Error('websocket pair')
+        server.accept()
+        server.send(JSON.stringify({ type: 'unavailable', reason }))
+        server.close(1000, reason)
+        return new Response(null, { status: 101, webSocket: client })
+      }
+      if (reason === 'full') throw new ApiError(409, 'room is full')
+      if (reason === 'limited') throw new ApiError(429, 'too many failed joins')
       throw new ApiError(404, 'unknown room')
     }
-    if (!code) return missing()
+    if (!code) return failed('missing')
     const row = await c.var.db.select().from(schema.roomDirectory).where(eq(schema.roomDirectory.code, code)).get()
-    if (!row || row.closedAt !== null) return missing()
+    if (!row || row.closedAt !== null) return failed(row ? 'closed' : 'missing')
     const nickname = await nicknameFor(c.var.db, c.var.playerId)
     const url = new URL(c.req.url)
     url.searchParams.set('nickname', nickname)
     const headers = new Headers(c.req.raw.headers)
     headers.set('cookie', `nc_player=${c.var.playerId}`)
     const stub = c.env.ROOMS.get(c.env.ROOMS.idFromName(code))
-    return stub.fetch(new Request(url, { headers }))
+    const res = await stub.fetch(new Request(url, { headers }))
+    if (res.status !== 409) return res
+    const body = await res.json<{ reason?: string }>()
+    return failed(body.reason === 'full' ? 'full' : 'closed')
   })
 
   return app
