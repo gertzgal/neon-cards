@@ -859,3 +859,9 @@ Between rounds and after a match only the host has a button. Everyone else now s
 
 ### 2026-12-12 · Fit the Home friends controls on a phone
 The friends grid sized its column to the one-line button label, 418px wide, so Join sat mostly off a 360px or 390px screen with no scroll. The column now has a zero minimum and the label scales with the viewport. The code box gets a placeholder and the app font.
+
+### 2026-12-12 · Keep game shortcuts out of the End room sheet
+The other reviewer checked #113 and found that the table still read keys under the host's sheet. Enter on Keep playing dealt the next round and H drew a card. The room marks the table busy while the sheet is open, which turns every table shortcut off and leaves the sheet's own buttons working.
+
+### 2026-12-12 · Shift a peeked top on any draw
+The same check found that a See the Future preview kept a card another seat had already drawn until the animation settled, because the display matched the draw by card id and the room now hides that id. A draw always takes the top card, so the preview moves up by one on every draw.

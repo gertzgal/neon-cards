@@ -120,6 +120,16 @@ test('between rounds a guest is told to wait for the host, and the bar still fit
   await expect(page.getByTestId('flip7-table')).toHaveAttribute('data-pending', 'hitOrStay', { timeout: 20_000 })
   await settled(page)
   await expect(guest.page.getByTestId('room-waiting')).toHaveCount(0)
+  // A game shortcut must not play a move behind the open sheet.
+  await page.getByTestId('room-leave').click()
+  await expect(page.getByTestId('room-end')).toBeVisible()
+  await page.keyboard.press('h')
+  await page.keyboard.press('s')
+  await page.getByTestId('room-end-cancel').focus()
+  await page.keyboard.press('Space')
+  await expect(page.getByTestId('room-end')).toHaveCount(0)
+  await expect(page.getByTestId('flip7-table')).toHaveAttribute('data-pending', 'hitOrStay')
+  await expect(page.getByTestId('room-clock')).toContainText(/you/i)
   await page.getByTestId('action-hit').click()
   await settled(guest.page)
   await guest.page.getByTestId('action-hit').click()
@@ -142,6 +152,14 @@ test('between rounds a guest is told to wait for the host, and the bar still fit
       expect(overlap).toBe(false)
     }
   }
+  // Keys belong to the open sheet. Enter on Keep playing must not deal the next round.
+  await settled(page)
+  await page.getByTestId('room-leave').click()
+  await page.getByTestId('room-end-cancel').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('room-end')).toHaveCount(0)
+  await expect(page.getByTestId('flip7-table')).toHaveAttribute('data-stage', 'roundOver')
+  await expect(guest.page.getByTestId('room-waiting')).toBeVisible()
   // The host deals from the table and the cue goes away.
   await settled(page)
   await page.getByTestId('action-next').click()

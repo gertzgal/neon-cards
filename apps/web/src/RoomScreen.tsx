@@ -125,7 +125,8 @@ function Room({ code }: { code: string }) {
             view={frame.view}
             events={room.events}
             wallet={null}
-            busy={room.busy || (!!frame.backSeat && !frame.canOpen)}
+            // The table listens for keys on the window. An open sheet must not let Enter deal or H hit.
+            busy={room.busy || ending || (!!frame.backSeat && !frame.canOpen)}
             act={frame.canOpen ? room.deal : room.act}
             canOpen={frame.canOpen}
             hudIcons={<HudIcons guide={plugin.guide} gameId={frame.gameId} />}

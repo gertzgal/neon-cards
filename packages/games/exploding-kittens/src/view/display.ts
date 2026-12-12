@@ -81,7 +81,7 @@ export function applyEvent(display: Display, event: GameEvent, human: SeatId): D
     case 'Drew': {
       const card = cardOf(event['card'])
       if (!card || !event.seat) break
-      noteDraw(d, card.id)
+      noteDraw(d)
       d.drawCount = Math.max(0, d.drawCount - 1)
       if (event.seat === human) d.hand.push({ ...card, face: null })
       else gainBack(d, event.seat, card.id)
@@ -90,7 +90,7 @@ export function applyEvent(display: Display, event: GameEvent, human: SeatId): D
     case 'DrewKitten': {
       const card = cardOf(event['card'])
       if (!card) break
-      noteDraw(d, card.id)
+      noteDraw(d)
       d.drawCount = Math.max(0, d.drawCount - 1)
       d.revealed = card
       break
@@ -205,8 +205,10 @@ function clearKnown(display: Display) {
   display.plantedIndex = null
 }
 
-function noteDraw(display: Display, id: string) {
-  if (display.knownTop[0]?.id === id) display.knownTop = display.knownTop.slice(1)
+function noteDraw(display: Display) {
+  // Every draw takes the top card, so a peeked top moves up by one. The id cannot be the test:
+  // a room hides the id of a card another seat drew.
+  display.knownTop = display.knownTop.slice(1)
   if (display.plantedIndex === null) return
   if (display.plantedIndex <= 0) display.plantedIndex = null
   else display.plantedIndex -= 1

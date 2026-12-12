@@ -63,6 +63,17 @@ describe('display', () => {
     expect(drawn.hand).toHaveLength(1)
   })
 
+  it('shifts a peeked top when another seat draws it under a hidden id', () => {
+    const peeked = displayFromView({ ...view(), knownTop: [card('top', 'tacocat'), card('next', 'nope')] })
+    const drawn = applyEvent(
+      peeked,
+      { type: 'Drew', seat: 'cpu-1', card: { id: 'hidden-5-0', deck: 'exploding-kittens', face: null } },
+      'you',
+    )
+    expect(drawn.knownTop.map((item) => item.id)).toEqual(['next'])
+    expect(drawn.drawnId['cpu-1']).toBe('hidden-5-0')
+  })
+
   it('does not learn a CPU defuse index', () => {
     const start = displayFromView(view())
     const defused = applyEvent(
