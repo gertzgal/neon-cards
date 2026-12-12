@@ -901,3 +901,9 @@ Gal deferred Alchemy to a separate infrastructure project. HTTP, D1 and room ada
 Gal approved [starting isolated HTTP and D1 comparisons](effect/1a-regression.md#completion-and-handoff) after [all three Double checks](effect/1a-regression.md#required-proof) pass. The client must recover a lost reply, both browser targets must show the correct balance and History, and the ledger must prove a single settlement. Require coverage for each affected flow before production migration and the full matrix before closing 1A. This lets research proceed while other checks are being built.
 
 [Behavior and layout failures](effect/1a-regression.md#browser-review) block migration. Review differences at selected settled states before accepting new baselines because a screenshot taken during playback can vary with timing.
+
+### Preserve existing test flows
+
+2026-12-12 · Gal simplified [1A](effect/1a-regression.md) to keep CI fast and avoid duplicating the existing suite. Agents can rewrite or consolidate tests and remove redundant infrastructure while preserving the flows and outcomes already covered. Apply this during each migration PR.
+
+This supersedes the baseline project in [Effect migration direction](#effect-migration-direction) and the three Double checks and full matrix in [Blackjack resume and Effect regression gates](#blackjack-resume-and-effect-regression-gates). HTTP and D1 research can proceed without new tests. Existing verification and visual review still apply. The approved Blackjack recovery change and future performance measurements remain separate work.
