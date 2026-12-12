@@ -843,7 +843,7 @@ A connected browser already has its player cookie. Reuse it for replacement sock
 
 Wait two minutes before the first deal so the host can switch apps to share a link. From the deal onward, including rematch setup, wait one minute. Keep the existing turn clocks and guest controls running. Keep the current guest cues since no guest action changes when the host loses signal. Explicitly ending the room still closes it immediately.
 
-Reconnect with the same cookie and a fresh snapshot. Retry an established room past the first five failures, wake on network return and replace potentially stale connections after tab suspension. Stop on a definitive refusal so a closed room stays closed.
+Reconnect with the same cookie and a fresh snapshot. Retry an established room past the first five failures, wake on network return and replace potentially stale connections after tab suspension. Keep the table on screen during that socket refresh. Hold input until the new snapshot confirms the turn and preserve a picked card if the match, seat and move are unchanged. Show the reconnect screen on failure or the existing 2.5 second handshake timeout. Stop on a definitive refusal so a closed room stays closed.
 
 ### 2026-12-12 · Restore the host's Next Round action
 Between Flip 7 rounds the table's primary action sends Deal for the host. Keep the initial and rematch Deal controls in the lobby. A legacy solo save explicitly offers New game and explains that History remains available.

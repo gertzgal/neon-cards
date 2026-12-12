@@ -78,6 +78,16 @@ export function useRoom(code: string) {
     }
     function connect() {
       const current = ++generation
+      // A tab returning with an apparently open socket needs a fresh snapshot.
+      // Keep the table mounted, but don't send commands against its old turn.
+      const retained = latest.current
+      if (retained) {
+        socket.current?.close()
+        socket.current = null
+        latest.current = null
+        settle()
+        setBusy(true)
+      }
       // The identity cookie survives transport failures. Do not spend host grace
       // waiting on a second HTTP round trip for each replacement socket.
       const identity = identified ? Promise.resolve() : api.wallet()
@@ -106,7 +116,8 @@ export function useRoom(code: string) {
           }
           joined = true
           failures = 0
-          const previous = latest.current
+          if (!latest.current && retained) setBusy(false)
+          const previous = latest.current ?? retained
           latest.current = msg
           if (msg.type === 'live' && (previous?.type !== 'live' || previous.seq !== msg.seq ||
             previous.matchId !== msg.matchId || previous.you !== msg.you || previous.backSeat !== msg.backSeat)) {
@@ -143,7 +154,8 @@ export function useRoom(code: string) {
         return
       }
       // A suspended browser can still report OPEN for a dead socket.
-      if (!latest.current || (hiddenAt && Date.now() - hiddenAt > 2500)) resume()
+      if (!latest.current) resume()
+      else if (hiddenAt && Date.now() - hiddenAt > 2500) connect()
       hiddenAt = 0
     }
     window.addEventListener('offline', offline)
