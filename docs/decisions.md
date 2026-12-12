@@ -865,3 +865,6 @@ The other reviewer checked #113 and found that the table still read keys under t
 
 ### 2026-12-12 · Shift a peeked top on any draw
 The same check found that a See the Future preview kept a card another seat had already drawn until the animation settled, because the display matched the draw by card id and the room now hides that id. A draw always takes the top card, so the preview moves up by one on every draw.
+
+### 2026-12-12 · Keep the keyboard inside the End room sheet
+A third check found that Tab left the sheet for the guide button behind it, and Enter then opened the guide on top of the question while the turn clock ran. The shared Sheet gains an opt-in `contain`: focus starts on Keep playing, Tab stays in the sheet, the app behind is inert, and focus returns to Leave on close. Only this sheet opts in. The settings and guide sheets keep their current behaviour and could opt in later.

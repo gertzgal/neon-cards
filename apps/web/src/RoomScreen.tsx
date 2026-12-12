@@ -96,12 +96,12 @@ function Room({ code }: { code: string }) {
     <div className="screen room" data-testid="room-screen" data-you={you ?? ''} data-state={room.status}>
       {room.error && <p className="room-error" role="alert">{room.error}</p>}
       {ending && (
-        <Sheet testId="room-end" title="End the room?" onClose={() => setEnding(false)}>
+        <Sheet testId="room-end" title="End the room?" contain onClose={() => setEnding(false)}>
           <p className="dim">You are the host. Leaving closes the room for everyone.</p>
           <button type="button" className="btn main wide" data-testid="room-end-confirm" disabled={room.busy} onClick={() => { setEnding(false); void room.leave() }}>
             End room
           </button>
-          <button type="button" className="btn wide" data-testid="room-end-cancel" onClick={() => setEnding(false)}>
+          <button type="button" className="btn wide" data-testid="room-end-cancel" data-autofocus onClick={() => setEnding(false)}>
             Keep playing
           </button>
         </Sheet>

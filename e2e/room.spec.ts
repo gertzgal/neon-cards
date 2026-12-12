@@ -125,9 +125,19 @@ test('between rounds a guest is told to wait for the host, and the bar still fit
   await expect(page.getByTestId('room-end')).toBeVisible()
   await page.keyboard.press('h')
   await page.keyboard.press('s')
+  // The keyboard stays in the sheet. Tab used to reach the guide button behind it, and Enter opened the guide on top.
+  await expect(page.getByTestId('room-end-cancel')).toBeFocused()
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press('Tab')
+    await expect(page.getByTestId('room-end').locator(':focus')).toHaveCount(1)
+  }
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.getByTestId('room-end').locator(':focus')).toHaveCount(1)
+  await expect(page.getByTestId('guide-close')).toHaveCount(0)
   await page.getByTestId('room-end-cancel').focus()
   await page.keyboard.press('Space')
   await expect(page.getByTestId('room-end')).toHaveCount(0)
+  await expect(page.getByTestId('room-leave')).toBeFocused()
   await expect(page.getByTestId('flip7-table')).toHaveAttribute('data-pending', 'hitOrStay')
   await expect(page.getByTestId('room-clock')).toContainText(/you/i)
   await page.getByTestId('action-hit').click()
@@ -155,7 +165,7 @@ test('between rounds a guest is told to wait for the host, and the bar still fit
   // Keys belong to the open sheet. Enter on Keep playing must not deal the next round.
   await settled(page)
   await page.getByTestId('room-leave').click()
-  await page.getByTestId('room-end-cancel').focus()
+  await expect(page.getByTestId('room-end-cancel')).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('room-end')).toHaveCount(0)
   await expect(page.getByTestId('flip7-table')).toHaveAttribute('data-stage', 'roundOver')
